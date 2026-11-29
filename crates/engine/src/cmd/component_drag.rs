@@ -131,7 +131,7 @@ pub(super) fn drag(s: &mut Session, p: &Value) -> Result<Value> {
         translation(t)
     } else {
         let axis = move_vector(p, "axis", Vec3::Z, false, cmd)?;
-        if !axis.is_finite() || solidcraft_kernel::services::unit_direction(axis.into()).is_none() {
+        if !axis.is_finite() || solidcraft_doc::unit_direction(axis).is_none() {
             return Err(bad(cmd, "`axis` must have a finite nonzero length"));
         }
         solidcraft_doc::rigid(t, at, axis, angle)

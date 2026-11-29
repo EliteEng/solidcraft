@@ -32,7 +32,7 @@ fn a_weld_takes_its_picks_and_comes_back_when_editing() {
     app.start("frame.weld");
     let mut d = app.dialog.clone().unwrap();
     d.inputs[0].items = vec![Sel::Edge { body: "Rail".into(), index: 0, point: solidcore_record::Vec3::new(0.0, 20.0, 0.0) }];
-    if let Kind::Weld(Wd::Weld { both_sides, .. }) = &mut d.kind {
+    if let Kind::Weldment(Wd::Weld { both_sides, .. }) = &mut d.kind {
         *both_sides = true;
     }
     let c = apply_commands(&app, &d).unwrap();
@@ -41,7 +41,7 @@ fn a_weld_takes_its_picks_and_comes_back_when_editing() {
     let fid = app.session.doc.features.last().unwrap().id;
     assert!(matches!(app.session.doc.feature(fid).map(|f| &f.kind), Some(FeatureKind::FrameWeld { .. })), "the weld was made");
     let e = edit_dialog(&app, fid, None).unwrap();
-    assert!(matches!(&e.kind, Kind::Weld(Wd::Weld { both_sides: true, .. })), "{:?}", e.kind);
+    assert!(matches!(&e.kind, Kind::Weldment(Wd::Weld { both_sides: true, .. })), "{:?}", e.kind);
     assert!(matches!(e.inputs[0].items.first(), Some(Sel::Edge { body, .. }) if body == "Rail"));
 }
 
@@ -53,9 +53,9 @@ fn member_exports_take_their_picks() {
     let face = |app: &SolveApp, p: [f64; 3]| crate::dialogs::face_sel(&app.session, solidcore_record::Vec3::new(p[0], p[1], p[2])).unwrap();
     app.start("frame.export_member_dxf");
     let mut d = app.dialog.clone().unwrap();
-    assert!(matches!(&d.kind, Kind::Weld(k) if k.saves()));
+    assert!(matches!(&d.kind, Kind::Weldment(k) if k.saves()));
     d.inputs[0].items = vec![face(&app, [300.0, 0.0, 20.0])];
-    let Kind::Weld(k) = &d.kind else { panic!() };
+    let Kind::Weldment(k) = &d.kind else { panic!() };
     assert!(export_params(k, &d.inputs).unwrap_err().contains("front"));
     d.inputs[1].items = vec![face(&app, [300.0, -20.0, 0.0])];
     let p = export_params(k, &d.inputs).unwrap();
@@ -67,7 +67,7 @@ fn member_exports_take_their_picks() {
     app.start("frame.export_member_step");
     let mut d = app.dialog.clone().unwrap();
     d.inputs[0].items = vec![Sel::Body { name: "Post".into() }];
-    let Kind::Weld(k) = &d.kind else { panic!() };
+    let Kind::Weldment(k) = &d.kind else { panic!() };
     assert_eq!(export_params(k, &d.inputs).unwrap(), json!({"body": "Post"}));
 }
 
@@ -95,7 +95,7 @@ fn a_sketch_is_saved_as_a_weldment_profile_in_its_category_folder() {
     let mut d = app.dialog.clone().unwrap();
     assert!(!d.previews(), "saving a profile changes no body: nothing to preview");
     d.inputs[1].items = vec![Sel::SketchPoint { id: format!("{sketch}:{pid}") }];
-    if let Kind::Weld(Wd::SaveProfile(sp)) = &mut d.kind {
+    if let Kind::Weldment(Wd::SaveProfile(sp)) = &mut d.kind {
         assert_eq!(sp.whole, Some(sketch));
         sp.name = "Tube 40".into();
         sp.category = "Steel / Round".into();

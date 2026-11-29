@@ -192,7 +192,7 @@ fn turned(body: &kernel::Body, rows: [Vec3; 3], origin: Vec3) -> Result<kernel::
 
 /// `v` at unit length; `None` for no length or a number not finite.
 fn unit(v: Vec3) -> Option<Vec3> {
-    kernel::services::unit_direction(v.into()).map(Vec3::from)
+    crate::unit_direction(v)
 }
 
 /// Member body `name` as NC1.

@@ -44,7 +44,7 @@ pub(crate) fn member_at(doc: &Document, vals: &BTreeMap<String, Value>, st: &Mod
 
 /// `v` at unit length; `None` for no length or a number not finite.
 fn unit(v: Vec3) -> Option<Vec3> {
-    kernel::services::unit_direction(v.into()).map(Vec3::from)
+    crate::unit_direction(v)
 }
 
 /// [`member_at`] for a body of Frame Member `f`.

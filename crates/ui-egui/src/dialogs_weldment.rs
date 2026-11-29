@@ -92,10 +92,10 @@ fn weld_inputs() -> Vec<SelInput> {
 /// The dialog for a weldment command.
 pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
     match id {
-        "frame.export_member_nc1" => Some((Kind::Weld(Wd::ExportNc1), vec![SelInput::new("Member", BODIES | FACES, false)])),
-        "frame.export_member_step" => Some((Kind::Weld(Wd::ExportStep), vec![SelInput::new("Member", BODIES | FACES, false)])),
+        "frame.export_member_nc1" => Some((Kind::Weldment(Wd::ExportNc1), vec![SelInput::new("Member", BODIES | FACES, false)])),
+        "frame.export_member_step" => Some((Kind::Weldment(Wd::ExportStep), vec![SelInput::new("Member", BODIES | FACES, false)])),
         "frame.export_member_dxf" => Some((
-            Kind::Weld(Wd::ExportDxf { hidden: false }),
+            Kind::Weldment(Wd::ExportDxf { hidden: false }),
             vec![SelInput::new("Top face", PLANAR_FACES, false), SelInput::new("Front face", PLANAR_FACES, false)],
         )),
         "frame.personal.save" => {
@@ -112,11 +112,11 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
                 })
                 .or(app.session.active_sketch);
             let inputs = vec![SelInput::new("Section (optional)", PROFILES, true), SelInput::new("Placement points", POINTS, true)];
-            Some((Kind::Weld(Wd::SaveProfile(SaveProfile { whole, ..SaveProfile::default() })), inputs))
+            Some((Kind::Weldment(Wd::SaveProfile(SaveProfile { whole, ..SaveProfile::default() })), inputs))
         }
         "frame.weld" => {
             let size = crate::dialogs::length_default(&app.session, "5");
-            Some((Kind::Weld(Wd::Weld { size, both_sides: false, stitch_length: String::new(), stitch_pitch: String::new() }), weld_inputs()))
+            Some((Kind::Weldment(Wd::Weld { size, both_sides: false, stitch_length: String::new(), stitch_pitch: String::new() }), weld_inputs()))
         }
         _ => None,
     }
@@ -201,7 +201,7 @@ pub fn for_feature(_app: &SolveApp, kind: &FeatureKind) -> Option<(Kind, Vec<Sel
                 stitch_length: o(stitch_length),
                 stitch_pitch: o(stitch_pitch),
             };
-            Some((Kind::Weld(k), inputs, Map::new()))
+            Some((Kind::Weldment(k), inputs, Map::new()))
         }
         _ => None,
     }
@@ -280,7 +280,13 @@ pub(crate) fn export_stem(app: &SolveApp, part: &str) -> String {
         .filter(|s| !s.trim().is_empty())
         .collect::<Vec<_>>()
         .join("_");
-    let names = crate::export_name::Names { design: &app.session.doc.name, body: Some(&named), source: None, metadata: &app.session.doc.metadata };
+    let names = crate::export_name::Names {
+        design: &app.session.doc.name,
+        body: Some(&named),
+        component: None,
+        source: None,
+        metadata: &app.session.doc.metadata,
+    };
     let safe = crate::export_name::stem("{body}", &names, "member");
     if app.preferences.export_name.trim().is_empty() { safe } else { crate::export_name::offered(app, Some(part), &safe) }
 }
