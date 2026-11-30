@@ -323,15 +323,24 @@ fn drawn_offset(sh: &Shown, anchor: usize) -> Option<[f64; 2]> {
 }
 
 /// Make the anchor at `index` the point on the line: Offset A and B emptied and a located point
-/// and a named placement point dropped (the anchor wins).
+/// dropped (the anchor wins). A library profile takes it as its named point, since the dialog's
+/// Point row puts a library profile with no named point back on the profile's default point.
 fn set_anchor(d: &mut Dialog, index: usize) {
     if let Kind::Frame(m) = &mut d.kind {
-        m.anchor = index;
-        m.point = None;
+        match ANCHORS.get(index) {
+            Some((name, _)) if m.library.is_some() => (m.anchor, m.point) = (0, Some((*name).to_string())),
+            _ => (m.anchor, m.point) = (index, None),
+        }
         m.offset = Default::default();
         m.locate = None;
     }
     d.error = None;
+}
+
+/// The anchor whose point is on the line: a named point that is an anchor (as a library profile
+/// holds one), else the dialog's Anchor.
+fn anchor_in_use(m: &crate::dialogs_frame::Member) -> usize {
+    m.point.as_deref().and_then(|p| ANCHORS.iter().position(|(n, _)| *n == p)).unwrap_or(m.anchor)
 }
 
 /// Move the section `off` (Offset A and B, mm) from its anchor: the offsets marked in `write`
@@ -523,7 +532,7 @@ pub(crate) fn show(app: &mut SolveApp, ui: &mut egui::Ui, painter: &egui::Painte
         return;
     };
     let Kind::Frame(m) = &d.kind else { return };
-    let (anchor, angle) = (m.anchor, angle_of(app, &m.angle));
+    let (anchor, angle) = (anchor_in_use(m), angle_of(app, &m.angle));
     let ctx = ui.ctx().clone();
     let dragging = [marker_id, rotate_id].into_iter().chain(arrow_ids).any(|id| ctx.is_being_dragged(id));
     let frozen = if dragging { FROZEN.with(|f| f.borrow().clone()) } else { None };
@@ -765,7 +774,7 @@ pub(crate) fn show(app: &mut SolveApp, ui: &mut egui::Ui, painter: &egui::Painte
 
     // What the dialog holds now: the anchor in use is ringed, none while a point is located.
     let (anchor, located) = match app.dialog.as_ref().map(|d| &d.kind) {
-        Some(Kind::Frame(m)) => (m.anchor, m.locate.is_some()),
+        Some(Kind::Frame(m)) => (anchor_in_use(m), m.locate.is_some()),
         _ => (0, false),
     };
     let active_at = if located { None } else { sh.points.get(anchor).copied().flatten() };
