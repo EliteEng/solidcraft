@@ -757,6 +757,18 @@ items too; a click selects an item's members, a double-click opens the window.
 `frame.cut_list.renumber` `{order?: profile|length|current}` and `frame.cut_list.set` `{item,
 note?}` do the same; `frame.cut_list` takes `opposite_hand` and `plates`.
 
+### A cut list on a drawing
+
+In a drawing, **Cut List** (Drawing Parts › Tables) puts the design's cut list on the sheet shown,
+at the top left of its drawing space: ITEM, QTY, DESCRIPTION, LENGTH, ANGLE 1, ANGLE 2, MATERIAL
+and MASS EACH, one row an item, with the numbers and notes the design keeps. A NOTE column is
+there but not printed until shown. The table reads the design each time the sheet is drawn, so it
+follows changes to the frame; lengths are plain numbers in the drawing's units to 1 decimal, an end reads its
+angle from square (`0°`, `45.0°`) with `cope` after a coped end. Move it or change its columns with
+`drawing.table.edit`; `drawing.cut_list {sheet}` is the button's command, and `drawing.table.add`
+takes `kind: cut_list` too. A template keeps its cut list, which lists the design the drawing is
+made for.
+
 ## Mounting plates and bolted end plates
 
 In **Weldments > Create > Mounting Plate**, select a planar member end, including the

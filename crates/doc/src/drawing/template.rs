@@ -32,7 +32,6 @@ use solidcraft_geom::title_block::{self, CellKind, TitleBlock};
 use super::image::ImageFile;
 use super::note::Anchor;
 use super::sketch::Owner;
-use super::table::Kind;
 use super::{Drawing, FillPaint, SheetComponent};
 use crate::format::DRAWING;
 use crate::ids::{self, IdSource};
@@ -195,9 +194,7 @@ pub fn from_drawing(drawing: &Drawing) -> Result<Drawing> {
         let table = Arc::make_mut(table);
         // Overrides name rows from this specific bill of materials or revision record.
         table.table.overrides.clear();
-        if let Kind::PartsList(list) = &mut table.kind {
-            list.of = SheetComponent::UNBOUND;
-        }
+        table.kind.bind(SheetComponent::UNBOUND);
     }
     // A sketch drawn on a view goes with that view; a fill of a sketch that went goes too.
     template.sketches.retain(|sketch| matches!(sketch.owner, Owner::Sheet(_)));

@@ -56,7 +56,7 @@ const MAX_CUT_MEMBERS: usize = 20_000;
 
 /// The cut list of frame member feature `feature` (none: every one), numbered as the design keeps
 /// it; `opposite` lists mirror-image pieces together, `plates` adds the end caps and gussets.
-fn build_cut_list(s: &Session, cmd: &str, feature: Option<&crate::schema::edit::FeatureRef>, opposite: bool, plates: bool) -> Result<CutListResult> {
+pub(crate) fn build_cut_list(s: &Session, cmd: &str, feature: Option<&crate::schema::edit::FeatureRef>, opposite: bool, plates: bool) -> Result<CutListResult> {
     let features: Vec<u64> = match feature {
         Some(f) => {
             let id = super::edit::feature_id(s, Some(&f.0), cmd)?;

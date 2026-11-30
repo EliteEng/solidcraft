@@ -193,7 +193,7 @@ fn checked_kind(kind: ObjectKind) -> Option<CheckedKind> {
         ObjectKind::ViewLabel => Some(CheckedKind::ViewLabel),
         ObjectKind::Balloon => Some(CheckedKind::Balloon),
         ObjectKind::RevisionTag => Some(CheckedKind::RevisionTag),
-        ObjectKind::PartsList | ObjectKind::RevisionTable => Some(CheckedKind::Table),
+        ObjectKind::PartsList | ObjectKind::RevisionTable | ObjectKind::CutList => Some(CheckedKind::Table),
         // Images are painted with the border and aren't among the objects: read on their own.
         ObjectKind::SheetImage | ObjectKind::SheetBorder | ObjectKind::DrawingBorder | ObjectKind::TitleBlock => None,
     }

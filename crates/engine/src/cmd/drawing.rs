@@ -197,12 +197,12 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
     // The design it is in, unless it draws another design's file.
     let source = d.allocate_id(&mut s.ids).map_err(fail)?;
     d.sources.push(Source { id: source, path: linked });
-    if d.tables.iter().any(|table| matches!(table.kind, Kind::PartsList(_))) {
+    if d.tables.iter().any(|table| table.kind.lists().is_some()) {
         s.drawn(&d, source).map_err(|why| bad(cmd, why.to_string()))?;
     }
     for table in d.tables.iter_mut() {
-        if let Kind::PartsList(list) = &mut Arc::make_mut(table).kind {
-            list.of = drawing::SheetComponent { source, component: 0 };
+        if table.kind.lists().is_some() {
+            Arc::make_mut(table).kind.bind(drawing::SheetComponent { source, component: 0 });
         }
     }
     if let Some(units) = request.units {

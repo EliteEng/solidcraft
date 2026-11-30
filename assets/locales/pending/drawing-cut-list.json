@@ -1,0 +1,34 @@
+{
+  "en": {
+    "cmd.drawing_cut_list": "Cut List",
+    "ui.drawing_browser_cut_list": "Cut list"
+  },
+  "ar": {
+    "cmd.drawing_cut_list": "قائمة القص",
+    "ui.drawing_browser_cut_list": "قائمة القص"
+  },
+  "de": {
+    "cmd.drawing_cut_list": "Zuschnittliste",
+    "ui.drawing_browser_cut_list": "Zuschnittliste"
+  },
+  "he": {
+    "cmd.drawing_cut_list": "רשימת חיתוך",
+    "ui.drawing_browser_cut_list": "רשימת חיתוך"
+  },
+  "ja": {
+    "cmd.drawing_cut_list": "カットリスト",
+    "ui.drawing_browser_cut_list": "カットリスト"
+  },
+  "ko": {
+    "cmd.drawing_cut_list": "절단 목록",
+    "ui.drawing_browser_cut_list": "절단 목록"
+  },
+  "vi": {
+    "cmd.drawing_cut_list": "Danh sách cắt",
+    "ui.drawing_browser_cut_list": "Danh sách cắt"
+  },
+  "zh": {
+    "cmd.drawing_cut_list": "下料清单",
+    "ui.drawing_browser_cut_list": "下料清单"
+  }
+}

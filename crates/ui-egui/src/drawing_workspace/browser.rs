@@ -214,6 +214,7 @@ fn show_objects(app: &mut SolveApp, rows: &mut Rows<'_>, drawing: &Drawing, shee
             let (label, editor) = match table_kind {
                 Some(table::Kind::PartsList(_)) => (app.tr("ui.drawing_browser_parts_list").to_string(), Some("parts_list")),
                 Some(table::Kind::Revision) => (app.tr("ui.drawing_browser_revision_table").to_string(), None),
+                Some(table::Kind::CutList(_)) => (app.tr("ui.drawing_browser_cut_list").to_string(), None),
                 None => {
                     let msg = format!("ui.drawing_browser_{kind}");
                     let label = solidcraft_ui_text::format(&msg, &[("number", &(index + 1).to_string())]);

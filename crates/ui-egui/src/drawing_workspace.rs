@@ -437,6 +437,14 @@ pub fn start(app: &mut SolveApp, id: &str) -> bool {
         }
         return true;
     }
+    // Cut List puts the design's cut list on the sheet shown, at its top left.
+    if id == "drawing.cut_list" && active(app) && app.session.open_drawing.is_some() {
+        let sheet = active_sheet(app).map(solidcraft_engine::doc::ids::encode);
+        if let Err(error) = app.run("drawing.cut_list", serde_json::json!({"sheet": sheet})) {
+            app.set_status(error, true);
+        }
+        return true;
+    }
     if id == "drawing.print" && active(app) && app.session.open_drawing.is_some() {
         print::start(app);
         return true;
@@ -1846,6 +1854,35 @@ mod tests {
             assert!(crate::toolbar::coming_soon(&h.app, spec), "{id} opens nothing yet: faded, coming soon");
         }
         assert_eq!(h.app.tr("ui.drawing_ribbon.planned"), "Coming soon");
+    }
+
+    /// Cut List on the DRAWING PARTS tab puts the design's frame cut list on the sheet shown, at
+    /// its top left, in one click (no options panel), and the Browser names it.
+    #[test]
+    fn the_cut_list_button_puts_the_cut_list_on_the_sheet() {
+        use serde_json::json;
+        use solidcraft_engine::doc::drawing::table::Kind;
+        let mut h = Harness::new();
+        h.app.home.open = false;
+        h.app.run("sketch.create", json!({"plane": "XY", "name": "Frame"})).unwrap();
+        h.app.run("sketch.rectangle.two_point", json!({"p0": [0, 0], "p1": [600, 400]})).unwrap();
+        h.app.run("sketch.finish", json!({})).unwrap();
+        h.app.run("frame.member", json!({"sketch": "Frame", "profile": {"kind": "rect_tube", "width": 40, "height": 40, "wall": 3}})).unwrap();
+        enter(&mut h.app, true).unwrap();
+        h.frames(4);
+        h.app.run("drawing.create", json!({})).unwrap();
+        h.frames(6);
+        h.app.ui.tab = "DRAWING PARTS".into();
+        h.frames(4);
+        assert!(crate::scenario::handle_at("button:drawing.cut_list").is_some(), "Cut List is on DRAWING PARTS");
+        h.step(&json!({"click": {"handle": "button:drawing.cut_list"}})).unwrap();
+        h.frames(4);
+        let d = h.app.session.drawing("test").unwrap();
+        let tables: Vec<_> = d.tables.iter().filter(|t| matches!(t.kind, Kind::CutList(_))).collect();
+        assert_eq!(tables.len(), 1, "one cut list");
+        assert_eq!(Some(tables[0].sheet), active_sheet(&h.app), "on the sheet shown");
+        assert_eq!(h.app.drawing_workspace.options, None, "no options panel");
+        assert_eq!(h.app.tr("ui.drawing_browser_cut_list"), "Cut list");
     }
 
     /// A drawing's views and notes are picked, selected all, cleared and deleted with the model's

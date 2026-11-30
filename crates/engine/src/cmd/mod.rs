@@ -185,7 +185,7 @@ pub use view_navigation::standard_view;
 mod component_link;
 pub use component_link::resolve_design_links;
 mod config;
-mod cut_list;
+pub(crate) mod cut_list;
 mod design_link;
 mod documents;
 mod file;

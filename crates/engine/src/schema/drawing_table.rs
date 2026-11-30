@@ -31,12 +31,14 @@ impl JsonSchema for TableIdParam {
     }
 }
 
-/// What a table lists: `revision`, or `parts_list`.
+/// What a table lists: `revision`, `parts_list`, or `cut_list` (the design's frame members as
+/// cut).
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum KindParam {
     Revision,
     PartsList,
+    CutList,
 }
 
 /// The view a parts list lists, as `assembly.bom` takes it: each left out stays as it is, or is the
@@ -114,6 +116,16 @@ pub struct AddParams {
     pub kind: KindParam,
     #[serde(default)]
     pub set: TableSet,
+}
+
+/// What `drawing.cut_list` takes.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(deny_unknown_fields)]
+pub struct CutListAddParams {
+    /// The sheet, by id or name.
+    #[serde(deserialize_with = "super::drawing_sheet::sheet_ref")]
+    pub sheet: String,
 }
 
 /// What `drawing.table.edit` takes.

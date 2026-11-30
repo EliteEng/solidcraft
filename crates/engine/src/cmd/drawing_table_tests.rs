@@ -111,6 +111,54 @@ fn a_new_table_has_its_defaults_and_saves() {
     assert_eq!(*s.drawing("test").unwrap().clone(), *d);
 }
 
+/// A cut list lists the design's frame members as cut: a mitred 600 x 400 frame of 40 mm tube has
+/// two rails 640 long and two posts 440 long, both ends at 45°. Drawing Cut List puts it at the top
+/// left with those rows on paper, its note column kept off it, and it saves, reads back and undoes.
+#[test]
+fn a_cut_list_lists_the_frame_members_as_cut() {
+    let mut s = Session::default();
+    s.execute("sketch.create", &json!({"plane": "XY", "name": "Frame"})).unwrap();
+    s.execute("sketch.rectangle.two_point", &json!({"p0": [0, 0], "p1": [600, 400]})).unwrap();
+    s.execute("sketch.finish", &json!({})).unwrap();
+    let tube = json!({"kind": "rect_tube", "width": 40, "height": 40, "wall": 3});
+    s.execute("frame.member", &json!({"sketch": "Frame", "profile": tube, "corner": "mitre"})).unwrap();
+    s.execute("drawing.create", &json!({})).unwrap();
+    let sheet = sheet_of(&s);
+    let steps = s.undo.len();
+    let list = run(&mut s, CUT_LIST, json!({"sheet": sheet}));
+    assert_eq!(s.undo.len(), steps + 1);
+    let record = &list["record"];
+    assert_eq!(record["place"], json!({"anchor": {"corner": "top_left", "offset_mm": [0.0, 0.0]}}), "{record}");
+    assert_eq!(record["kind"]["cut_list"]["of"]["component"], json!(0), "{record}");
+    let names: Vec<_> = record["table"]["columns"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["item", "quantity", "description", "length", "end_1", "end_2", "material", "mass", "note"]);
+    assert_eq!(record["table"]["columns"][8]["printed"], json!(false), "the note column starts off the paper");
+    let id = id_of(&list);
+    let shown = inspected(&mut s, id);
+    assert_eq!((&shown["status"], &shown["listed"]), (&json!("ok"), &json!(2)), "{shown}");
+
+    let d = s.drawing("test").unwrap().clone();
+    let rows = crate::drawing_table_paper::rows_of(&s, &d, d.tables.by_id(id).unwrap()).unwrap();
+    let read: Vec<(&str, &str, &str, &str, &str)> = rows
+        .iter()
+        .map(|r| (r.fields["quantity"].as_str(), r.fields["description"].as_str(), r.fields["length"].as_str(), r.fields["end_1"].as_str(), r.fields["end_2"].as_str()))
+        .collect();
+    assert_eq!(
+        read,
+        [("2", "Rect Tube 40x40x3", "640.0", "45.0°", "45.0°"), ("2", "Rect Tube 40x40x3", "440.0", "45.0°", "45.0°")],
+        "{rows:?}"
+    );
+    assert!(rows.iter().all(|r| r.fields.contains_key("mass") && r.fields["item"].parse::<usize>().is_ok()), "{rows:?}");
+    let (state, bounds) = on_sheet(&s, id);
+    assert!(state.drawn && !state.failed && bounds.is_some(), "{state:?}");
+
+    assert_eq!(Drawing::from_json(&d.to_json().unwrap()).unwrap(), *d);
+    let template = solidcraft_doc::drawing::template::from_drawing(&d).unwrap();
+    assert_eq!(template.tables.iter().next().unwrap().kind.lists(), Some(SheetComponent::UNBOUND), "a template's cut list waits for its design");
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.drawing("test").unwrap().tables.len(), 0);
+}
+
 /// A parts list draws at the top right of the drawing space, its heading and two rows 7 mm each by
 /// the defaults; a revision table with no rows yet at the bottom left. Each is its own kind of object
 /// in the scene, and the scene and an export both say each one is drawn.

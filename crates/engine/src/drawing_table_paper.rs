@@ -18,18 +18,19 @@
 //! `Assembled::reads`), never per frame.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use solidcore_record::Vec2;
 use solidcraft_doc::bom::{self, Tree};
 use solidcraft_doc::drawing::balloon::balloons_by_row;
-use solidcraft_doc::drawing::table::{Corner, Kind, Place, SheetTable};
+use solidcraft_doc::display_units::length_number;
+use solidcraft_doc::drawing::table::{Corner, CutList, Kind, Place, SheetTable};
 use solidcraft_doc::drawing::{Drawing, Sheet};
 use solidcraft_geom::Aabb2;
 use solidcraft_geom::cell::{HAlign, Part};
 use solidcraft_geom::paper::text::Font;
 use solidcraft_geom::paper::{Group, Item, ObjectKind};
-use solidcraft_geom::table::{BALLOONED, Heading, Row, Table, TableLayout};
+use solidcraft_geom::table::{BALLOONED, Heading, Row, RowKind, Table, TableLayout};
 use solidcraft_sketch::{Outcome, PaperFonts, PaperLines, TextStyle};
 
 use crate::Session;
@@ -83,6 +84,7 @@ pub(crate) fn kind_of(record: &SheetTable) -> ObjectKind {
     match record.kind {
         Kind::PartsList(_) => ObjectKind::PartsList,
         Kind::Revision => ObjectKind::RevisionTable,
+        Kind::CutList(_) => ObjectKind::CutList,
     }
 }
 
@@ -205,9 +207,10 @@ fn corner_of(place: Place, heading: Heading, size: Vec2, space: Aabb2) -> Vec2 {
 
 /// `record`'s rows: a revision table's from the drawing's revisions; a parts list's from the design
 /// it lists, each with how many balloons point at it, or why it can't be listed.
-fn rows_of(s: &Session, d: &Drawing, record: &SheetTable) -> std::result::Result<Vec<Row>, String> {
+pub(crate) fn rows_of(s: &Session, d: &Drawing, record: &SheetTable) -> std::result::Result<Vec<Row>, String> {
     let list = match &record.kind {
         Kind::Revision => return Ok(d.revisions.table_rows(d.revisions.per_sheet.then_some(record.sheet))),
+        Kind::CutList(list) => return cut_list_rows(s, d, list),
         Kind::PartsList(list) => list,
     };
     // The design it lists, asked as every reader of a source asks: a linked design is refused, never read as this one.
@@ -224,6 +227,48 @@ fn rows_of(s: &Session, d: &Drawing, record: &SheetTable) -> std::result::Result
         let count = row.fields.get("item").and_then(|item| counts.get(item)).copied().unwrap_or(0);
         row.fields.insert(BALLOONED.to_string(), count.to_string());
     }
+    Ok(rows)
+}
+
+/// A cut list's rows: the frame members of the design it lists as `frame.cut_list` gives them, one
+/// row an item. Lengths are numbers in the drawing's units to 1 decimal, without the unit; an end reads its angle from square
+/// (`0°`, `45.0°`), `cope` after a coped end.
+fn cut_list_rows(s: &Session, d: &Drawing, list: &CutList) -> std::result::Result<Vec<Row>, String> {
+    let on = s.drawn(d, list.of.source).map_err(|why| why.to_string())?;
+    let cut = crate::cmd::cut_list::build_cut_list(on, "drawing.table", None, list.opposite_hand, false).map_err(|e| e.to_string())?;
+    let units = on.doc.drawing_units(d);
+    let end = |e: &crate::schema::cut_list::CutEnd| {
+        let angle = if e.angle.abs() < 0.05 { "0°".to_string() } else { format!("{:.1}°", e.angle) };
+        if e.cope { format!("{angle} cope") } else { angle }
+    };
+    let rows = cut
+        .items
+        .iter()
+        .map(|item| {
+            let quantity = if item.opposite > 0 { format!("{} ({} opp.)", item.quantity, item.opposite) } else { item.quantity.to_string() };
+            let mut fields: BTreeMap<String, String> = [
+                ("item", item.item.to_string()),
+                ("quantity", quantity),
+                ("description", item.description.clone()),
+                ("length", length_number(item.length, units, 1)),
+                ("short_length", length_number(item.short_length, units, 1)),
+                ("end_1", end(&item.ends[0])),
+                ("end_2", end(&item.ends[1])),
+                ("material", item.material.clone()),
+                ("members", item.members.join("; ")),
+            ]
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value))
+            .collect();
+            if let Some(note) = item.note.clone() {
+                fields.insert("note".to_string(), note);
+            }
+            if let Some(mass) = item.mass_each_g.and_then(|g| list.mass.text(bom::Mass::Grams(g))) {
+                fields.insert("mass".to_string(), mass);
+            }
+            Row { key: item.key.clone(), kind: RowKind::Part, purchased: false, fields }
+        })
+        .collect();
     Ok(rows)
 }
 

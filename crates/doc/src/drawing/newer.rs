@@ -8,7 +8,7 @@ use serde_json::{Value, value::RawValue};
 use solidcraft_geom::revision::{self, RevisionRow, Tag};
 
 use super::image::{self, ImageFile, SheetImage};
-use super::table::{Kind, SheetTable};
+use super::table::SheetTable;
 use super::view::{View, ViewKind};
 use super::{
     Anchor, Balloon, Dimension, Drawing, FillPaint, Note, Owner, PatternSnapshot, RECORD_FIELDS, RevisionRecord, Sheet, SheetSketch, SketchFill,
@@ -178,10 +178,7 @@ impl NewerDrawing {
             [owner, None]
         })?;
         plan.read(value, "tables", "table", super::table::MAX_TABLES, |table: SheetTable| {
-            let source = match table.kind {
-                Kind::PartsList(list) => Some(list.of.source),
-                Kind::Revision => None,
-            };
+            let source = table.kind.lists().map(|of| of.source);
             [Some(table.sheet), source]
         })?;
         plan.read(value, "sketches", "sketch", super::MAX_SHEET_SKETCHES, |sketch: SheetSketch| {

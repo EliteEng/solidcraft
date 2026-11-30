@@ -6,6 +6,9 @@
 //!   with the options [`crate::bom::ItemNumbers`] saves. Its source is checked against the
 //!   drawing's sources; a component deleted since is for what draws it to report.
 //!   [`PartsList::rows`] gives a list's rows as a table reads them.
+//! - **A cut list** lists the frame members of a design as cut: item, quantity, profile, length,
+//!   end angles, material and mass, the rows `frame.cut_list` gives. The engine makes its rows (they
+//!   are measured on the bodies), so this record says only which design and how.
 //! - **Where it sits** is a corner of the sheet's drawing space with an offset, so a change of
 //!   paper takes it along and moves nothing else, or a free place on paper.
 //!
@@ -52,6 +55,43 @@ pub enum Kind {
     PartsList(PartsList),
     /// The drawing's revision rows ([`Drawing::revisions`]).
     Revision,
+    /// The frame members of a design, as cut.
+    CutList(CutList),
+}
+
+/// The design a cut list lists, and how.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CutList {
+    /// The design listed (its component is always 0). Absent in a template, until its design is
+    /// chosen.
+    #[serde(default = "unbound", skip_serializing_if = "is_unbound")]
+    pub of: SheetComponent,
+    /// Mirror-image pieces as one item (`frame.cut_list`'s `opposite_hand`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opposite_hand: bool,
+    #[serde(default)]
+    pub mass: MassFormat,
+}
+
+impl Kind {
+    /// The design a parts list or a cut list lists; none for a revision table.
+    pub fn lists(&self) -> Option<SheetComponent> {
+        match self {
+            Kind::PartsList(list) => Some(list.of),
+            Kind::CutList(list) => Some(list.of),
+            Kind::Revision => None,
+        }
+    }
+
+    /// Bind a parts list or a cut list to `of` (a template's table when its design is chosen).
+    pub fn bind(&mut self, of: SheetComponent) {
+        match self {
+            Kind::PartsList(list) => list.of = of,
+            Kind::CutList(list) => list.of = of,
+            Kind::Revision => {}
+        }
+    }
 }
 
 /// The bill of materials view a parts list lists, in the words [`crate::bom::ItemNumbers`] saves.
@@ -180,7 +220,7 @@ impl PartsList {
 
 impl MassFormat {
     /// A mass as this format shows it, without its unit: the column's heading says that.
-    fn text(self, mass: Mass) -> Option<String> {
+    pub fn text(self, mass: Mass) -> Option<String> {
         let Mass::Grams(grams) = mass else { return None };
         let in_grams = match self.unit {
             MassUnit::G => 1.0,
@@ -206,6 +246,17 @@ impl Kind {
                 column("mass", "MASS", HAlign::Right),
                 Column { printed: false, ..column(BALLOONED, "BALLOONED", HAlign::Centre) },
             ],
+            Kind::CutList(_) => vec![
+                column("item", "ITEM", HAlign::Centre),
+                column("quantity", "QTY", HAlign::Centre),
+                column("description", "DESCRIPTION", HAlign::Left),
+                column("length", "LENGTH", HAlign::Right),
+                column("end_1", "ANGLE 1", HAlign::Centre),
+                column("end_2", "ANGLE 2", HAlign::Centre),
+                column("material", "MATERIAL", HAlign::Left),
+                column("mass", "MASS EACH", HAlign::Right),
+                Column { printed: false, ..column("note", "NOTE", HAlign::Left) },
+            ],
             Kind::Revision => vec![
                 column("revision", "REV", HAlign::Centre),
                 column("description", "DESCRIPTION", HAlign::Left),
@@ -226,11 +277,12 @@ impl Kind {
         }
     }
 
-    /// Where a new table of this kind goes: a parts list at the top right, a revision table at the
-    /// bottom left.
+    /// Where a new table of this kind goes: a parts list at the top right, a cut list at the top
+    /// left, a revision table at the bottom left.
     pub fn default_place(&self) -> Place {
         let corner = match self {
             Kind::PartsList(_) => Corner::TopRight,
+            Kind::CutList(_) => Corner::TopLeft,
             Kind::Revision => Corner::BottomLeft,
         };
         Place::Anchor { corner, offset_mm: [0.0, 0.0] }
@@ -257,12 +309,22 @@ impl Drawing {
     fn check_table(&self, t: &SheetTable) -> Result<()> {
         require(self.sheets.iter().any(|s| s.id == t.sheet), || format!("it is on sheet {}, which the drawing doesn't have", ids::encode(t.sheet)))?;
         t.table.validate().map_err(|e| DocError::Invalid(e.to_string()))?;
-        if let Kind::PartsList(list) = &t.kind {
-            let named = || format!("it lists source {}, which the drawing doesn't have", ids::encode(list.of.source));
-            let unbound = self.sources.is_empty() && list.of == SheetComponent::UNBOUND;
-            require(unbound || self.sources.iter().any(|s| s.id == list.of.source), named)?;
-            require(list.mass.decimals <= MAX_MASS_DECIMALS, || format!("a mass shows at most {MAX_MASS_DECIMALS} decimals"))?;
-        } else {
+        if let Some(of) = t.kind.lists() {
+            let named = || format!("it lists source {}, which the drawing doesn't have", ids::encode(of.source));
+            let unbound = self.sources.is_empty() && of == SheetComponent::UNBOUND;
+            require(unbound || self.sources.iter().any(|s| s.id == of.source), named)?;
+        }
+        match &t.kind {
+            Kind::PartsList(list) => {
+                require(list.mass.decimals <= MAX_MASS_DECIMALS, || format!("a mass shows at most {MAX_MASS_DECIMALS} decimals"))?;
+            }
+            Kind::CutList(list) => {
+                require(list.mass.decimals <= MAX_MASS_DECIMALS, || format!("a mass shows at most {MAX_MASS_DECIMALS} decimals"))?;
+                require(list.of == SheetComponent::UNBOUND || list.of.component == 0, || "a cut list lists a whole design".to_string())?;
+            }
+            Kind::Revision => {}
+        }
+        if !matches!(t.kind, Kind::PartsList(_)) {
             require(t.table.filter.ballooned.is_none(), || "only a parts list has rows a balloon reads".to_string())?;
         }
         let [x, y] = match t.place {

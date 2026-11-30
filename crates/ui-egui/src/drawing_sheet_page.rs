@@ -930,6 +930,7 @@ fn kind_name(kind: ObjectKind) -> &'static str {
         ObjectKind::TitleBlock => "title_block",
         ObjectKind::PartsList => "parts_list",
         ObjectKind::RevisionTable => "revision_table",
+        ObjectKind::CutList => "cut_list",
         ObjectKind::SheetImage => "sheet_image",
         ObjectKind::SheetBorder => "sheet_border",
         ObjectKind::DrawingBorder => "drawing_border",

@@ -147,6 +147,8 @@ pub enum ObjectKind {
     PartsList,
     /// The sheet table that lists the drawing's revisions.
     RevisionTable,
+    /// The sheet table that lists a design's frame members as cut.
+    CutList,
     /// An image placed on the sheet, such as a logo or a photo.
     SheetImage,
     /// A drawing view's lines.
@@ -181,6 +183,7 @@ impl ObjectKind {
             ObjectKind::TitleBlock => "TITLE_BLOCK",
             ObjectKind::PartsList => "PARTS_LIST",
             ObjectKind::RevisionTable => "REVISION_TABLE",
+            ObjectKind::CutList => "CUT_LIST",
             ObjectKind::SheetImage => "SHEET_IMAGE",
             ObjectKind::View => "VIEW",
             ObjectKind::Dimension => "DIMENSION",
@@ -210,7 +213,7 @@ impl ObjectKind {
                 DrawnFor::View => 3,
                 DrawnFor::Sheet => 5,
             },
-            ObjectKind::PartsList | ObjectKind::RevisionTable => 4,
+            ObjectKind::PartsList | ObjectKind::RevisionTable | ObjectKind::CutList => 4,
             ObjectKind::Fill => 4,
             ObjectKind::Sketch | ObjectKind::RevisionTag => 5,
             ObjectKind::TitleBlock => 6,

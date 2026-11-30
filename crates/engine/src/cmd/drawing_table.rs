@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use solidcraft_doc::drawing::table::{Kind, MassFormat, PartsList, SheetTable};
+use solidcraft_doc::drawing::table::{CutList, Kind, MassFormat, PartsList, SheetTable};
 use solidcraft_doc::drawing::{Drawing, OnSheet, SheetComponent};
 use solidcraft_doc::ids;
 use solidcraft_geom::Aabb2;
@@ -25,7 +25,7 @@ use crate::drawing_scene::sheet_id;
 use crate::drawing_table_paper::{Unplaced, drawing_space, place};
 use crate::params::bad;
 use crate::schema::drawing_table::{
-    AddParams, DeleteParams, DeleteResult, EditParams, InspectOverride, InspectParams, InspectResult, InspectRow, InspectWarning, KindParam, ListSet,
+    AddParams, CutListAddParams, DeleteParams, DeleteResult, EditParams, InspectOverride, InspectParams, InspectResult, InspectRow, InspectWarning, KindParam, ListSet,
     TableResult, TableSet,
 };
 use crate::schema::{TypedContract, output_schema_for};
@@ -33,6 +33,8 @@ use crate::{EngineError, Result, Session};
 
 const ADD: &str = "drawing.table.add";
 const ADD_CONTRACT: TypedContract<AddParams> = TypedContract::new();
+const CUT_LIST: &str = "drawing.cut_list";
+const CUT_LIST_CONTRACT: TypedContract<CutListAddParams> = TypedContract::new();
 const EDIT: &str = "drawing.table.edit";
 const EDIT_CONTRACT: TypedContract<EditParams> = TypedContract::new();
 const DELETE: &str = "drawing.table.delete";
@@ -48,10 +50,22 @@ pub static COMMANDS: &[CommandSpec] = &[
         .contract(&ADD_CONTRACT)
         .output(output_schema_for::<TableResult>)
         .params(
-            "sheet: id or name; kind: parts_list (at the top right; lists the component its sheet documents, else the design) or \
-             revision (at the bottom left); set?: as drawing.table.edit → {table, sheet, record: as saved, warnings?}. A parts \
+            "sheet: id or name; kind: parts_list (at the top right; lists the component its sheet documents, else the design), \
+             cut_list (at the top left; the design's frame members as cut: item, quantity, profile, length, end angles, material, \
+             mass each, and a note column not printed until shown) or revision (at the bottom left); set?: as drawing.table.edit → {table, sheet, record: as saved, warnings?}. A parts \
              list saves the numbers its view shows, if it has none saved, so what is printed doesn't move. One undo step; no \
              model is evaluated.",
+        ),
+    CommandSpec::new(CUT_LIST, "Cut List", crate::checked!("drawing.cut_list", add_cut_list)).begins_edit()
+        .at("DRAWING PARTS", "TABLES")
+        .icon("bom")
+        .in_drawing()
+        .contract(&CUT_LIST_CONTRACT)
+        .output(output_schema_for::<TableResult>)
+        .params(
+            "sheet: id or name → as drawing.table.add with kind cut_list: the design's frame members as cut, at the sheet's top \
+             left (item, quantity, profile, length, end angles, material, mass each). Move or edit it with drawing.table.edit. \
+             One undo step.",
         ),
     CommandSpec::new(EDIT, "Edit Table", crate::checked!("drawing.table.edit", edit)).begins_edit_when(crate::edit_start::changes_editor_fields)
         .icon("edit")
@@ -95,6 +109,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let kind = match request.kind {
         KindParam::Revision => Kind::Revision,
         KindParam::PartsList => Kind::PartsList(new_list(s, &record, sheet)?),
+        KindParam::CutList => Kind::CutList(new_cut_list(s, &record)?),
     };
     let id = record.allocate_id(&mut s.ids).map_err(|e| bad(ADD, e.to_string()))?;
     let mut table = SheetTable { id, sheet, table: kind.default_table(), place: kind.default_place(), kind };
@@ -105,6 +120,12 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
         Ok(())
     })?;
     answer(s, ADD, id, list)
+}
+
+/// `drawing.cut_list`: `drawing.table.add` with kind `cut_list`.
+fn add_cut_list(s: &mut Session, p: &Value) -> Result<Value> {
+    let request: CutListAddParams = crate::schema::read(CUT_LIST, p)?;
+    add(s, &serde_json::json!({"sheet": request.sheet, "kind": "cut_list"}))
 }
 
 fn edit(s: &mut Session, p: &Value) -> Result<Value> {
@@ -208,10 +229,18 @@ fn new_list(s: &Session, d: &Drawing, sheet: u64) -> Result<PartsList> {
     Ok(PartsList { of, view: Default::default(), group: Default::default(), fold: false, purchased_contents: false, mass: MassFormat::default() })
 }
 
+/// The cut list a new table starts with: of the design the drawing is in, else the first it draws;
+/// a design `s` can read ([`Session::drawn`]).
+fn new_cut_list(s: &Session, d: &Drawing) -> Result<CutList> {
+    let source = d.own_source().or_else(|| d.sources.first().map(|source| source.id)).ok_or_else(|| bad(ADD, "the drawing draws no design to list"))?;
+    s.drawn(d, source).map_err(|why| bad(ADD, why.to_string()))?;
+    Ok(CutList { of: SheetComponent { source, component: 0 }, opposite_hand: false, mass: MassFormat::default() })
+}
+
 fn listed(table: &SheetTable) -> Option<PartsList> {
     match table.kind {
         Kind::PartsList(list) => Some(list),
-        Kind::Revision => None,
+        Kind::Revision | Kind::CutList(_) => None,
     }
 }
 
