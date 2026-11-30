@@ -13,6 +13,12 @@ macro_rules! design_preferences {
             /// when not set, or set to one this version doesn't have for an assembly), or a template
             /// file's path (#22120).
             assembly_drawing_template: String = template::default_for(true).into(), PAGE_DESIGN;
+            /// The name of the person using this install: new drawings take it as their author and new
+            /// revision rows as their designer (Drawn). Empty (the default) fills in nothing, as before.
+            author_name: String = String::new(), PAGE_DESIGN;
+            /// Their organisation: new drawings take it as theirs. An organisation's policy
+            /// (`OrganizationName`) wins over it. Empty (the default) fills in nothing, as before.
+            author_organization: String = String::new(), PAGE_DESIGN;
             /// Hovering an Origin plane, axis or point row in the Browser shows that item in the view,
             /// for the design's Origin and each part's, also while it is hidden (#15658): a hidden item
             /// shows only during the hover, its eye and saved visibility unchanged. Off: a hover lights

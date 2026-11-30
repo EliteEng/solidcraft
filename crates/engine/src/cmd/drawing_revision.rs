@@ -45,6 +45,14 @@ pub static COMMANDS: &[CommandSpec] = &[
         .contract(&ADD_CONTRACT)
         .output(output_schema_for::<RevisionsResult>)
         .params("set?: {revision?, description?, designer?, checker?, date?, hidden?}: the new row's texts (the revision, when not given, the next one: after the highest the drawing has given) → {row: its id, rows, next}. One undo step."),
+    CommandSpec::new("drawing.revision", "Add Drawing Revision", crate::checked!("drawing.revision", add))
+        .at("DRAWING REVIEW", "REVISION")
+        .icon("drawing_revision")
+        .in_drawing()
+        .doc_only()
+        .contract(&ADD_CONTRACT)
+        .output(output_schema_for::<RevisionsResult>)
+        .params("as drawing.revision.add: set?: {revision?, description?, designer?, checker?, date?, hidden?} → {row, rows, next}. The ribbon's button opens a window for the row's texts (the date today, Drawn the name in Preferences). One undo step."),
     CommandSpec::new(TAG_ADD, "Add Revision Tag", crate::checked!("drawing.revision.tag.add", tag_add)).begins_edit()
         .icon("new")
         .in_drawing()
@@ -89,13 +97,24 @@ pub static COMMANDS: &[CommandSpec] = &[
         .params("row: a row's id → {row, rows, next, tags_lost?: the revision tags bound to it, which keep the revision they showed}. Its revision is not given out again. One undo step."),
 ];
 
+/// A new row's texts: as given, its designer the person using this install when none is given
+/// ([`Session::person`]).
+fn new_row(s: &Session, mut set: RowSet) -> RowSet {
+    let name = s.person.name.trim();
+    if set.designer.is_none() && !name.is_empty() && solidcraft_doc::metadata::check_text("a name", name).is_ok() {
+        set.designer = Some(name.to_string());
+    }
+    set
+}
+
 fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let request: RevisionAddParams = crate::schema::read(ADD, p)?;
+    let set = new_row(s, request.set);
     let id = s.drawing(ADD)?.clone().allocate_id(&mut s.ids).map_err(|e| bad(ADD, e.to_string()))?;
     s.edit_drawing(ADD, |d| {
         let record = Arc::make_mut(&mut d.revisions);
         record.add(None, id).map_err(|e| bad(ADD, e.to_string()))?;
-        apply(record, id, &request.set, ADD)
+        apply(record, id, &set, ADD)
     })?;
     answer(s, ADD, RevisionsResult { row: Some(ids::encode(id)), ..Default::default() })
 }
@@ -116,13 +135,14 @@ fn revise_against(s: &mut Session, p: &Value, version: Option<ModelVersion>) -> 
         None => Some(s.drawing(REVISE)?.clone().allocate_id(&mut s.ids).map_err(|e| bad(REVISE, e.to_string()))?),
     };
     let reported = version.as_ref().map(|v| VersionResult { path: v.path.clone(), change: v.change.clone() });
+    let set = new.map(|_| new_row(s, request.set.unwrap_or_default()));
     let id = s.edit_drawing(REVISE, |d| {
         let record = Arc::make_mut(&mut d.revisions);
         let id = match (request.row, new) {
             (Some(row), _) => row.0,
             (None, Some(id)) => {
                 record.add(None, id).map_err(|e| bad(REVISE, e.to_string()))?;
-                apply(record, id, &request.set.unwrap_or_default(), REVISE)?;
+                apply(record, id, &set.unwrap_or_default(), REVISE)?;
                 id
             }
             (None, None) => return Err(bad(REVISE, "no row to issue")),

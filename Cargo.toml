@@ -180,6 +180,8 @@ toml = "1"
 # default_fonts: the built-in Hack is the UI's symbol fallback (#2955); 0.37 no longer turns it on.
 egui = { version = "0.37", features = ["default_fonts"] }
 eframe = { version = "0.37", default-features = false, features = ["persistence"] }
+# The local date (a new drawing revision's date); already in the build through gerber-types.
+chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 # Instant/SystemTime that also work in the browser (std panics on wasm32-unknown-unknown).
 web-time = "1"
 egui-wgpu = "0.37"

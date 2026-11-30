@@ -149,6 +149,17 @@ fn named(cmd: &str, s: &Session, p: &Value) -> Result<u64> {
     s.doc.drawing(id).map(|d| d.id).ok_or_else(|| bad(cmd, format!("the design has no drawing {}", ids::encode(id))))
 }
 
+/// A new drawing's author and organisation, from the person using this install
+/// ([`crate::Session::person`]) where the template gives none.
+fn sign(d: &mut Drawing, person: &crate::Person) {
+    for (key, value) in [("author", person.name.trim()), ("organization", person.organization.trim())] {
+        if value.is_empty() || d.properties.0.contains_key(key) || solidcraft_doc::metadata::check_text(key, value).is_err() {
+            continue;
+        }
+        Arc::make_mut(&mut d.properties).0.insert(key.to_string(), Value::String(value.to_string()));
+    }
+}
+
 fn create(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "drawing.create";
     drawing::check_count(s.doc.drawings.len() + 1).map_err(|e| bad(cmd, e.to_string()))?;
@@ -211,6 +222,7 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(font) = font(cmd, request.font.as_deref())? {
         d.font = font.to_string();
     }
+    sign(&mut d, &s.person);
     d.validate().map_err(fail)?;
     if request.standard_views {
         d = super::drawing_view::first_standard_views(s, &d)?;

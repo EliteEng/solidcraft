@@ -35,6 +35,7 @@ const ADD: &str = "drawing.table.add";
 const ADD_CONTRACT: TypedContract<AddParams> = TypedContract::new();
 const CUT_LIST: &str = "drawing.cut_list";
 const CUT_LIST_CONTRACT: TypedContract<CutListAddParams> = TypedContract::new();
+const REVISION_TABLE: &str = "drawing.revision_table";
 const EDIT: &str = "drawing.table.edit";
 const EDIT_CONTRACT: TypedContract<EditParams> = TypedContract::new();
 const DELETE: &str = "drawing.table.delete";
@@ -66,6 +67,16 @@ pub static COMMANDS: &[CommandSpec] = &[
             "sheet: id or name → as drawing.table.add with kind cut_list: the design's frame members as cut, at the sheet's top \
              left (item, quantity, profile, length, end angles, material, mass each). Move or edit it with drawing.table.edit. \
              One undo step.",
+        ),
+    CommandSpec::new(REVISION_TABLE, "Revision Table", crate::checked!("drawing.revision_table", add_revision_table)).begins_edit()
+        .at("DRAWING PARTS", "TABLES")
+        .icon("drawing_revision_table")
+        .in_drawing()
+        .contract(&CUT_LIST_CONTRACT)
+        .output(output_schema_for::<TableResult>)
+        .params(
+            "sheet: id or name → as drawing.table.add with kind revision: the drawing's revision rows, at the sheet's bottom \
+             left. One undo step.",
         ),
     CommandSpec::new(EDIT, "Edit Table", crate::checked!("drawing.table.edit", edit)).begins_edit_when(crate::edit_start::changes_editor_fields)
         .icon("edit")
@@ -126,6 +137,12 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
 fn add_cut_list(s: &mut Session, p: &Value) -> Result<Value> {
     let request: CutListAddParams = crate::schema::read(CUT_LIST, p)?;
     add(s, &serde_json::json!({"sheet": request.sheet, "kind": "cut_list"}))
+}
+
+/// `drawing.revision_table`: `drawing.table.add` with kind `revision`.
+fn add_revision_table(s: &mut Session, p: &Value) -> Result<Value> {
+    let request: CutListAddParams = crate::schema::read(REVISION_TABLE, p)?;
+    add(s, &serde_json::json!({"sheet": request.sheet, "kind": "revision"}))
 }
 
 fn edit(s: &mut Session, p: &Value) -> Result<Value> {

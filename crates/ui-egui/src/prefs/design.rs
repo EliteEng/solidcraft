@@ -2,6 +2,16 @@
 use super::*;
 use solidcraft_ui_kit::BackingTooltipExt as _;
 
+/// The longest name or organisation the Design page takes, in characters.
+const MAX_PERSON_CHARS: usize = 120;
+
+/// `text` cut to [`MAX_PERSON_CHARS`] characters on one line.
+fn clip(text: &mut String) {
+    if text.chars().count() > MAX_PERSON_CHARS || text.contains(['\n', '\r']) {
+        *text = text.replace(['\n', '\r'], " ").chars().take(MAX_PERSON_CHARS).collect();
+    }
+}
+
 pub(super) fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
     let t = Tokens::get();
     let label_width = [
@@ -126,6 +136,22 @@ pub(super) fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
         });
         ui_kit::settings_section(ui, "drawings", app.tr("prefs.drawings"), |ui| {
             ui_kit::settings_form(ui, t.space_24 * 7.0 + t.space_2, |ui| {
+                // Who draws: new drawings take the name and organisation, new revision rows the name.
+                ui_kit::settings_row_help(ui, app.tr("prefs.author_name"), app.tr("prefs.author_name_tip"), |ui| {
+                    ui_kit::text_field(ui, &mut app.preferences.author_name, "");
+                    clip(&mut app.preferences.author_name);
+                });
+                let policy = app.policy.organization().map(str::to_owned);
+                ui_kit::settings_row_help(ui, app.tr("prefs.author_organization"), app.tr("prefs.author_organization_tip"), |ui| {
+                    crate::policy::row(ui, policy.is_some(), |ui| {
+                        let mut shown = policy.clone().unwrap_or_else(|| app.preferences.author_organization.clone());
+                        ui_kit::text_field(ui, &mut shown, "");
+                        clip(&mut shown);
+                        if policy.is_none() {
+                            app.preferences.author_organization = shown;
+                        }
+                    });
+                });
                 ui_kit::row(ui, app.tr("ui.projection_of_new_drawings"), |ui| {
                     let projections = [Projection::First, Projection::Third];
                     let labels = [app.tr("ui.first_angle"), app.tr("ui.third_angle")];

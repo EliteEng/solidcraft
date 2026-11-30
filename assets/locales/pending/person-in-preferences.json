@@ -1,0 +1,50 @@
+{
+  "en": {
+    "prefs.author_name": "Your name",
+    "prefs.author_name_tip": "New drawings take it as their author, and new revision rows as Drawn",
+    "prefs.author_organization": "Organisation",
+    "prefs.author_organization_tip": "New drawings take it as their organisation"
+  },
+  "ar": {
+    "prefs.author_name": "اسمك",
+    "prefs.author_name_tip": "تأخذه الرسومات الجديدة مؤلفًا لها، وتأخذه صفوف المراجعة الجديدة في خانة «رسمه»",
+    "prefs.author_organization": "المؤسسة",
+    "prefs.author_organization_tip": "تأخذها الرسومات الجديدة مؤسسةً لها"
+  },
+  "de": {
+    "prefs.author_name": "Ihr Name",
+    "prefs.author_name_tip": "Neue Zeichnungen übernehmen ihn als Autor, neue Revisionszeilen als „Gezeichnet“",
+    "prefs.author_organization": "Organisation",
+    "prefs.author_organization_tip": "Neue Zeichnungen übernehmen sie als ihre Organisation"
+  },
+  "he": {
+    "prefs.author_name": "השם שלך",
+    "prefs.author_name_tip": "שרטוטים חדשים מקבלים אותו כמחבר, ושורות גרסה חדשות כ„שורטט ע״י”",
+    "prefs.author_organization": "ארגון",
+    "prefs.author_organization_tip": "שרטוטים חדשים מקבלים אותו כארגון שלהם"
+  },
+  "ja": {
+    "prefs.author_name": "あなたの名前",
+    "prefs.author_name_tip": "新しい図面の作成者、新しい改訂行の作図者になります",
+    "prefs.author_organization": "組織",
+    "prefs.author_organization_tip": "新しい図面の組織になります"
+  },
+  "ko": {
+    "prefs.author_name": "이름",
+    "prefs.author_name_tip": "새 도면의 작성자와 새 개정 행의 작도자로 들어갑니다",
+    "prefs.author_organization": "조직",
+    "prefs.author_organization_tip": "새 도면의 조직으로 들어갑니다"
+  },
+  "vi": {
+    "prefs.author_name": "Tên của bạn",
+    "prefs.author_name_tip": "Bản vẽ mới lấy làm tác giả, và dòng sửa đổi mới lấy làm người vẽ",
+    "prefs.author_organization": "Tổ chức",
+    "prefs.author_organization_tip": "Bản vẽ mới lấy làm tổ chức của mình"
+  },
+  "zh": {
+    "prefs.author_name": "你的姓名",
+    "prefs.author_name_tip": "新图纸将其作为作者，新修订行将其作为绘制人",
+    "prefs.author_organization": "组织",
+    "prefs.author_organization_tip": "新图纸将其作为所属组织"
+  }
+}

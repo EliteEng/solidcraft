@@ -118,7 +118,7 @@ pub struct AddParams {
     pub set: TableSet,
 }
 
-/// What `drawing.cut_list` takes.
+/// What `drawing.cut_list` and `drawing.revision_table` take.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(deny_unknown_fields)]

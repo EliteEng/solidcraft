@@ -45,6 +45,7 @@ solidcraft-space-mouse = { workspace = true, features = ["serde"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
+chrono = { workspace = true }
 web-time = { workspace = true }
 # gif, webp, bmp, tiff: pictures attached to an agent chat message (GIF and WebP go as they are,
 # BMP and TIFF as PNG).

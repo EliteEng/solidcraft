@@ -1325,6 +1325,17 @@ pub(crate) fn follow_view_fov(app: &mut SolveApp) {
     }
 }
 
+/// The person using this install, as the design's session gives it to new drawings and revision
+/// rows: the name and organisation set on the Design page, the organisation's policy name winning.
+/// Called every frame, so a change (the page, `ui.prefs`, another tab) reaches the design shown.
+pub(crate) fn follow_person(app: &mut SolveApp) {
+    let organization = app.policy.organization().map(str::to_owned).unwrap_or_else(|| app.preferences.author_organization.trim().to_owned());
+    let person = solidcraft_engine::Person { name: app.preferences.author_name.trim().to_owned(), organization };
+    if app.session.person != person {
+        app.session.person = person;
+    }
+}
+
 /// The browser sidebar's first width, and the width [`Prefs::default`] restores; the panel
 /// itself clamps what the user drags to its own range.
 pub const DEFAULT_BROWSER_WIDTH: f32 = 250.0;
@@ -2233,6 +2244,7 @@ pub fn apply(app: &mut SolveApp, ctx: &egui::Context) {
         up_axis_changed(app);
     }
     follow_view_fov(app);
+    follow_person(app);
     let os_dark = system_dark(app, ctx).unwrap_or_else(|| app.prefs_window.system_theme_dark.unwrap_or(app.ui.dark));
     app.prefs_window.system_theme_dark = Some(os_dark);
     if app.preferences.theme == "system" {
@@ -7560,6 +7572,28 @@ mod tests {
         h.frames(5);
         assert!(crate::scenario::rect_of("prefs:designs_folder").is_none() && crate::scenario::rect_of("prefs:exports_folder:browse").is_none());
         h.call("ui.prefs", json!({"button":"cancel"}));
+    }
+
+    /// Your name and organisation on the Design page reach the design's session, which signs new
+    /// drawings and revision rows with them; scripts set and empty them by name.
+    #[test]
+    fn your_name_and_organisation_reach_the_design() {
+        let mut h = crate::scenario::Harness::new();
+        assert_eq!(h.app.session.person, solidcraft_engine::Person::default(), "nothing set, nothing signed");
+        h.call("ui.prefs", json!({"author_name": "  Sam Rivera ", "author_organization": "Rivera Steel"}));
+        h.frames(2);
+        assert_eq!(h.app.session.person, solidcraft_engine::Person { name: "Sam Rivera".into(), organization: "Rivera Steel".into() });
+        h.app.run("solid.box", json!({"length": 40, "width": 30, "height": 10})).unwrap();
+        h.app.run("drawing.create", json!({})).unwrap();
+        let properties = h.app.run("drawing.properties", json!({})).unwrap();
+        assert_eq!(properties["properties"]["author"], json!("Sam Rivera"), "{properties}");
+        h.app.prefs_window.shell.filter = "Your name".into();
+        h.frames(4);
+        assert!(h.app.tr("prefs.author_name") == "Your name" && h.app.tr("prefs.author_organization") == "Organisation");
+        h.call("ui.prefs", json!({"button": "cancel"}));
+        h.call("ui.prefs", json!({"author_name": "", "author_organization": ""}));
+        h.frames(2);
+        assert_eq!(h.app.session.person, solidcraft_engine::Person::default(), "emptied, nothing signed");
     }
 
     #[test]

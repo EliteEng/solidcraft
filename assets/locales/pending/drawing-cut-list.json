@@ -1,34 +1,42 @@
 {
   "en": {
     "cmd.drawing_cut_list": "Cut List",
+    "help.drawing_cut_list": "Puts the design's frame cut list on this sheet as a table. Use it to show what to cut beside the drawing's views.",
     "ui.drawing_browser_cut_list": "Cut list"
   },
   "ar": {
     "cmd.drawing_cut_list": "قائمة القص",
+    "help.drawing_cut_list": "يضع قائمة قص الإطار للتصميم على هذه الورقة كجدول. استخدمه لإظهار ما يجب قصه بجانب مساقط الرسم.",
     "ui.drawing_browser_cut_list": "قائمة القص"
   },
   "de": {
     "cmd.drawing_cut_list": "Zuschnittliste",
+    "help.drawing_cut_list": "Setzt die Zuschnittliste der Rahmenbauteile als Tabelle auf dieses Blatt. Damit steht neben den Ansichten, was zu schneiden ist.",
     "ui.drawing_browser_cut_list": "Zuschnittliste"
   },
   "he": {
     "cmd.drawing_cut_list": "רשימת חיתוך",
+    "help.drawing_cut_list": "מציב את רשימת החיתוך של המסגרת כטבלה בגיליון זה. השתמשו בה כדי להציג מה לחתוך לצד מבטי השרטוט.",
     "ui.drawing_browser_cut_list": "רשימת חיתוך"
   },
   "ja": {
     "cmd.drawing_cut_list": "カットリスト",
+    "help.drawing_cut_list": "設計のフレームのカットリストを表としてこのシートに置きます。図面のビューの横に切断するものを示すときに使います。",
     "ui.drawing_browser_cut_list": "カットリスト"
   },
   "ko": {
     "cmd.drawing_cut_list": "절단 목록",
+    "help.drawing_cut_list": "설계의 프레임 절단 목록을 이 시트에 표로 넣습니다. 도면 뷰 옆에 자를 부재를 보여 줄 때 사용합니다.",
     "ui.drawing_browser_cut_list": "절단 목록"
   },
   "vi": {
     "cmd.drawing_cut_list": "Danh sách cắt",
+    "help.drawing_cut_list": "Đặt danh sách cắt khung của thiết kế lên tờ này dưới dạng bảng. Dùng để cho thấy cần cắt gì bên cạnh các hình chiếu.",
     "ui.drawing_browser_cut_list": "Danh sách cắt"
   },
   "zh": {
     "cmd.drawing_cut_list": "下料清单",
+    "help.drawing_cut_list": "把设计的框架下料清单作为表格放到这张图纸上。用它在视图旁列出要切割的材料。",
     "ui.drawing_browser_cut_list": "下料清单"
   }
 }

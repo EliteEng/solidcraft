@@ -331,6 +331,7 @@ pub(crate) mod refused_part;
 mod render_ui;
 pub mod render_workspace;
 pub mod resume_ui;
+pub mod revision_dialog;
 #[cfg(test)]
 mod revolve_edit_tests;
 #[cfg(test)]
@@ -1050,6 +1051,8 @@ pub struct SolveApp {
     pub copy_links: Option<copy_links_dialog::CopyLinks>,
     /// The list or copy running beside the window for Copy Design with Links.
     pub copy_links_job: Option<copy_links_dialog::Job>,
+    /// Add Drawing Revision's window, while it is open.
+    pub revision_dialog: Option<revision_dialog::AddRevision>,
     pub import_options: Option<import_options::Ask>,
     /// Files waiting for the current import dialog, in the order they were received.
     pub(crate) import_options_waiting: std::collections::VecDeque<import_options::Prompt>,
@@ -1413,6 +1416,7 @@ impl SolveApp {
             mesh_units: None,
             copy_links: None,
             copy_links_job: None,
+            revision_dialog: None,
             import_options: None,
             import_options_waiting: Default::default(),
             plugin_menu: Default::default(),
@@ -5358,6 +5362,7 @@ impl SolveApp {
         // A file's import options are asked on Home too, where Open and Import start.
         import_options::show(self, ui.ctx());
         copy_links_dialog::show(self, ui.ctx());
+        revision_dialog::show(self, ui.ctx());
         open_meshing::show(self, ui.ctx());
         documents::prompt(self, ui.ctx());
         open_elsewhere::show(self, ui.ctx());

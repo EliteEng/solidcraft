@@ -2999,6 +2999,9 @@ fn shortcuts_focused(app: &mut SolveApp, ctx: &egui::Context) {
     if crate::params_dialog::cancel_on_escape(app, ctx) {
         return;
     }
+    if crate::revision_dialog::cancel_on_escape(app, ctx) {
+        return;
+    }
     if crate::copy_links_dialog::cancel_on_escape(app, ctx) {
         return;
     }
