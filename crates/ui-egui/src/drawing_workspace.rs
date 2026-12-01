@@ -1377,6 +1377,10 @@ fn panel_fields(app: &mut SolveApp, ui: &mut egui::Ui) {
             close_panel(app);
         }
     } else if let Some(tool) = app.drawing_workspace.options {
+        // A placed table's text and lines are edited here; the rest of its panel is still planned.
+        if let Tool::PartsList(Some(table)) = tool {
+            panels::table_style(app, ui, table);
+        }
         panels::tool_body(app, ui, tool);
         if panels::footer(ui, tool) {
             close_panel(app);
@@ -2186,9 +2190,9 @@ mod tests {
         h.step(&serde_json::json!({"click":{"handle":"drawing:settings:line_widths:0.35"}})).unwrap();
         h.frames(3);
         assert_eq!(h.app.session.drawing("test").unwrap().line_group, LineGroup::Mm0_35, "{:?}", h.app.status);
-        h.step(&serde_json::json!({"click":{"handle":"drawing:settings:table_lines"}})).unwrap();
+        h.step(&serde_json::json!({"click":{"handle":"drawing:sheet:table_lines"}})).unwrap();
         h.frames(3);
-        h.step(&serde_json::json!({"click":{"handle":"drawing:settings:table_lines:0"}})).unwrap();
+        h.step(&serde_json::json!({"click":{"handle":"drawing:sheet:table_lines:0"}})).unwrap();
         h.frames(3);
         let table = h.app.session.drawing("test").unwrap().tables.iter().next().unwrap().table.clone();
         assert_eq!((table.outline_line_mm, table.cell_line_mm), (0.35, 0.18), "{:?}", h.app.status);
@@ -2199,6 +2203,23 @@ mod tests {
         h.step(&serde_json::json!({"click":{"handle":"drawing:settings:title_reads_design"}})).unwrap();
         h.frames(3);
         assert!(h.app.session.drawing("test").unwrap().sheets[0].documents.is_some(), "{:?}", h.app.status);
+        // The title block's lines.
+        h.step(&serde_json::json!({"click":{"handle":"drawing:sheet:title_block_lines"}})).unwrap();
+        h.frames(3);
+        h.step(&serde_json::json!({"click":{"handle":"drawing:sheet:title_block_lines:1"}})).unwrap();
+        h.frames(3);
+        let block = h.app.session.drawing("test").unwrap().sheets[0].title_block.clone().unwrap();
+        assert_eq!((block.outline_line_mm, block.cell_line_mm), (0.35, 0.18), "{:?}", h.app.status);
+        // One table's own lines, in the table panel.
+        let id = h.app.session.drawing("test").unwrap().tables.iter().next().unwrap().id;
+        edit_object(&mut h.app, "parts_list", id);
+        h.frames(4);
+        h.step(&serde_json::json!({"click":{"handle":"drawing:table:table_lines"}})).unwrap();
+        h.frames(3);
+        h.step(&serde_json::json!({"click":{"handle":"drawing:table:table_lines:2"}})).unwrap();
+        h.frames(3);
+        let table = h.app.session.drawing("test").unwrap().tables.iter().next().unwrap().table.clone();
+        assert_eq!((table.outline_line_mm, table.cell_line_mm), (0.7, 0.35), "{:?}", h.app.status);
     }
 
     #[test]

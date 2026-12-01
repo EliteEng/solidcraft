@@ -799,7 +799,8 @@ pub fn show(app: &mut SolveApp, ui: &mut egui::Ui) -> bool {
             ObjectKind::View => Some("view"),
             ObjectKind::Dimension => Some("dimension"),
             ObjectKind::Note => Some("note"),
-            ObjectKind::PartsList => Some("parts_list"),
+            // Every table opens the table panel: its text and lines are edited there.
+            ObjectKind::PartsList | ObjectKind::CutList | ObjectKind::RevisionTable => Some("parts_list"),
             _ => None,
         };
         // A dimension's or a note's text is edited where it is, as a sketch dimension's value is.

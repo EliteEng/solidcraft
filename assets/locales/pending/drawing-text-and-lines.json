@@ -6,7 +6,9 @@
     "ui.drawing_panel.line_widths": "Line widths",
     "ui.drawing_panel.line_widths_help": "Visible edges at the first width, other lines at the second",
     "ui.drawing_panel.table_lines": "Table lines",
+    "ui.drawing_panel.table_style": "Text and lines",
     "ui.drawing_panel.table_text": "Table text",
+    "ui.drawing_panel.title_block_lines": "Title block lines",
     "ui.drawing_panel.title_reads_design": "Title block reads the design",
     "ui.drawing_panel.title_reads_design_help": "Its part number, material, mass and Design Properties fill the title block"
   },
@@ -17,7 +19,9 @@
     "ui.drawing_panel.line_widths": "عرض الخطوط",
     "ui.drawing_panel.line_widths_help": "الحواف المرئية بالعرض الأول، والخطوط الأخرى بالثاني",
     "ui.drawing_panel.table_lines": "خطوط الجداول",
+    "ui.drawing_panel.table_style": "النص والخطوط",
     "ui.drawing_panel.table_text": "نص الجداول",
+    "ui.drawing_panel.title_block_lines": "خطوط كتلة العنوان",
     "ui.drawing_panel.title_reads_design": "كتلة العنوان تقرأ التصميم",
     "ui.drawing_panel.title_reads_design_help": "رقم القطعة والمادة والكتلة وخصائص التصميم تملأ كتلة العنوان"
   },
@@ -28,7 +32,9 @@
     "ui.drawing_panel.line_widths": "Linienbreiten",
     "ui.drawing_panel.line_widths_help": "Sichtbare Kanten in der ersten Breite, andere Linien in der zweiten",
     "ui.drawing_panel.table_lines": "Tabellenlinien",
+    "ui.drawing_panel.table_style": "Text und Linien",
     "ui.drawing_panel.table_text": "Tabellentext",
+    "ui.drawing_panel.title_block_lines": "Schriftfeldlinien",
     "ui.drawing_panel.title_reads_design": "Schriftfeld liest das Design",
     "ui.drawing_panel.title_reads_design_help": "Teilenummer, Werkstoff, Masse und Designeigenschaften füllen das Schriftfeld"
   },
@@ -39,7 +45,9 @@
     "ui.drawing_panel.line_widths": "עובי קווים",
     "ui.drawing_panel.line_widths_help": "קצוות גלויים בעובי הראשון, קווים אחרים בשני",
     "ui.drawing_panel.table_lines": "קווי טבלאות",
+    "ui.drawing_panel.table_style": "טקסט וקווים",
     "ui.drawing_panel.table_text": "טקסט טבלאות",
+    "ui.drawing_panel.title_block_lines": "קווי טבלת הכותרת",
     "ui.drawing_panel.title_reads_design": "טבלת הכותרת קוראת את התכן",
     "ui.drawing_panel.title_reads_design_help": "מספר החלק, החומר, המסה ומאפייני התכן ממלאים את טבלת הכותרת"
   },
@@ -50,7 +58,9 @@
     "ui.drawing_panel.line_widths": "線の太さ",
     "ui.drawing_panel.line_widths_help": "見える稜線は最初の太さ、その他の線は二番目の太さ",
     "ui.drawing_panel.table_lines": "表の線",
+    "ui.drawing_panel.table_style": "文字と線",
     "ui.drawing_panel.table_text": "表の文字",
+    "ui.drawing_panel.title_block_lines": "表題欄の線",
     "ui.drawing_panel.title_reads_design": "表題欄に設計の情報を表示",
     "ui.drawing_panel.title_reads_design_help": "部品番号、材料、質量、設計プロパティが表題欄に入ります"
   },
@@ -61,7 +71,9 @@
     "ui.drawing_panel.line_widths": "선 굵기",
     "ui.drawing_panel.line_widths_help": "보이는 모서리는 첫 번째 굵기, 다른 선은 두 번째 굵기",
     "ui.drawing_panel.table_lines": "표 선",
+    "ui.drawing_panel.table_style": "문자와 선",
     "ui.drawing_panel.table_text": "표 문자",
+    "ui.drawing_panel.title_block_lines": "표제란 선",
     "ui.drawing_panel.title_reads_design": "표제란에 설계 정보 표시",
     "ui.drawing_panel.title_reads_design_help": "부품 번호, 재료, 질량, 설계 속성이 표제란을 채웁니다"
   },
@@ -72,7 +84,9 @@
     "ui.drawing_panel.line_widths": "Độ dày nét",
     "ui.drawing_panel.line_widths_help": "Cạnh thấy được dùng độ dày thứ nhất, các nét khác dùng độ dày thứ hai",
     "ui.drawing_panel.table_lines": "Đường kẻ bảng",
+    "ui.drawing_panel.table_style": "Chữ và đường kẻ",
     "ui.drawing_panel.table_text": "Chữ trong bảng",
+    "ui.drawing_panel.title_block_lines": "Đường kẻ khung tên",
     "ui.drawing_panel.title_reads_design": "Khung tên đọc từ thiết kế",
     "ui.drawing_panel.title_reads_design_help": "Mã chi tiết, vật liệu, khối lượng và thuộc tính thiết kế điền vào khung tên"
   },
@@ -83,7 +97,9 @@
     "ui.drawing_panel.line_widths": "线宽",
     "ui.drawing_panel.line_widths_help": "可见边用第一个线宽，其他线用第二个",
     "ui.drawing_panel.table_lines": "表格线",
+    "ui.drawing_panel.table_style": "文字和线条",
     "ui.drawing_panel.table_text": "表格文字",
+    "ui.drawing_panel.title_block_lines": "标题栏线条",
     "ui.drawing_panel.title_reads_design": "标题栏读取设计信息",
     "ui.drawing_panel.title_reads_design_help": "零件号、材料、质量和设计属性填入标题栏"
   }

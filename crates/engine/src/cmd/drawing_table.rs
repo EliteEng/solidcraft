@@ -123,7 +123,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
         KindParam::CutList => Kind::CutList(new_cut_list(s, &record)?),
     };
     let id = record.allocate_id(&mut s.ids).map_err(|e| bad(ADD, e.to_string()))?;
-    let mut table = SheetTable { id, sheet, table: kind.default_table(), place: kind.default_place(), kind };
+    let mut table = SheetTable { id, sheet, table: styled(&record, kind.default_table()), place: kind.default_place(), kind };
     apply(s, &record, &mut table, request.set, ADD)?;
     let list = listed(&table);
     s.edit_drawing(ADD, |d| {
@@ -131,6 +131,20 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
         Ok(())
     })?;
     answer(s, ADD, id, list)
+}
+
+/// A new table of drawing `d`: once the drawing chooses its dimension text height, a new table's
+/// text takes it (its rows twice as high) and its outline and cell lines the drawing's wide and
+/// narrow lines. A drawing that chose none keeps the table's own style.
+fn styled(d: &Drawing, mut table: solidcraft_geom::table::Table) -> solidcraft_geom::table::Table {
+    use solidcraft_geom::paper::line::LineKind;
+    if let Some(cap) = d.dimension_text_mm {
+        table.cap_mm = cap;
+        table.row_height_mm = cap * 2.0;
+        table.outline_line_mm = LineKind::Visible.width_mm(d.line_group);
+        table.cell_line_mm = LineKind::Thin.width_mm(d.line_group);
+    }
+    table
 }
 
 /// `drawing.cut_list`: `drawing.table.add` with kind `cut_list`.

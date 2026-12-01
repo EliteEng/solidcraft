@@ -737,3 +737,24 @@ fn a_tables_line_widths_can_be_edited() {
     assert!(s.execute("drawing.table.edit", &json!({"table": table, "set": {"outline_line_mm": 0}})).is_err());
     assert!(s.execute("drawing.table.edit", &json!({"table": table, "set": {"cell_line_mm": 11}})).is_err());
 }
+
+/// Once a drawing chooses its dimension text height, a new table's text takes it, its rows twice
+/// as high, and its lines are the drawing's wide and narrow lines; before, a new table keeps its
+/// own style.
+#[test]
+fn a_new_table_follows_the_drawings_text_height_and_lines() {
+    let mut s = Session::default();
+    s.execute("solid.box", &json!({"length": 10, "width": 10, "height": 10})).unwrap();
+    s.execute("drawing.create", &json!({})).unwrap();
+    let sheet = ids::encode(s.drawing("test").unwrap().sheets[0].id);
+    run(&mut s, "drawing.revision_table", json!({"sheet": sheet}));
+    let style = |s: &Session, n: usize| {
+        let t = &s.drawing("test").unwrap().tables.get(n).unwrap().table;
+        (t.cap_mm, t.row_height_mm, t.outline_line_mm, t.cell_line_mm)
+    };
+    assert_eq!(style(&s, 0), (3.5, 7.0, 0.7, 0.35), "its own style");
+    s.execute("drawing.set", &json!({"dimension_text_mm": 2.5, "line_group": "0.35"})).unwrap();
+    run(&mut s, "drawing.cut_list", json!({"sheet": sheet}));
+    let newest = s.drawing("test").unwrap().tables.iter().position(|t| matches!(t.kind, Kind::CutList(_))).unwrap();
+    assert_eq!(style(&s, newest), (2.5, 5.0, 0.35, 0.18));
+}

@@ -602,7 +602,7 @@ fn parts_list(ui: &mut egui::Ui, drawing: Option<&Drawing>, sheet: Option<u64>, 
         drawing
             .tables
             .iter()
-            .find(|table| matches!(table.kind, Kind::PartsList(_)) && selected.map_or_else(|| Some(table.sheet) == sheet, |id| table.id == id))
+            .find(|table| selected.map_or_else(|| matches!(table.kind, Kind::PartsList(_)) && Some(table.sheet) == sheet, |id| table.id == id))
     });
     let fallback = drawing.and_then(|drawing| {
         let of =
@@ -1065,6 +1065,7 @@ fn drawing_style_fields(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing
     }
 
     table_style_fields(app, ui, drawing, sheet);
+    title_block_lines(app, ui, sheet);
 
     let design = drawing.own_source().or_else(|| drawing.sources.first().map(|source| source.id));
     let mut reads = sheet.documents.is_some();
@@ -1081,6 +1082,46 @@ fn drawing_style_fields(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing
     }
 }
 
+/// The outline and cell line widths of the sheet's title block: a change sets the sheet's block
+/// with only its line widths changed (`drawing.sheet.set` `title_block`).
+fn title_block_lines(app: &mut SolveApp, ui: &mut egui::Ui, sheet: &Sheet) {
+    let Some(block) = sheet.title_block.as_ref() else { return };
+    let current = (block.outline_line_mm, block.cell_line_mm);
+    let caption = |(outline, cells): (f64, f64)| format!("{outline} / {cells} mm");
+    let mut chosen = None;
+    let picker = ui_kit::row(ui, tr("ui.drawing_panel.title_block_lines"), |ui| {
+        ui_kit::dropdown_menu(ui, "drawing_title_block_lines", &caption(current), |ui| {
+            for (index, pair) in TITLE_BLOCK_LINES.into_iter().enumerate() {
+                let text = caption(pair);
+                let option = ui_kit::list_picker(ui, &text, &text, pair == current);
+                crate::scenario::publish_target(&format!("drawing:sheet:title_block_lines:{index}"), option.rect);
+                if option.clicked() {
+                    chosen = Some(pair);
+                    ui.close();
+                }
+            }
+        })
+    });
+    crate::scenario::publish_target("drawing:sheet:title_block_lines", picker.rect);
+    if let Some((outline, cells)) = chosen
+        && pair_differs(current, (outline, cells))
+    {
+        let mut block = block.clone();
+        (block.outline_line_mm, block.cell_line_mm) = (outline, cells);
+        match serde_json::to_value(&block) {
+            Ok(definition) => change_sheet(app, sheet.id, "title_block", definition),
+            Err(error) => app.set_status(error.to_string(), true),
+        }
+    }
+}
+
+fn pair_differs(a: (f64, f64), b: (f64, f64)) -> bool {
+    (a.0 - b.0).abs() > 1e-9 || (a.1 - b.1).abs() > 1e-9
+}
+
+/// The line widths a sheet's title block may be drawn in, outline and cells, in paper mm.
+const TITLE_BLOCK_LINES: [(f64, f64); 4] = [(0.25, 0.13), (0.35, 0.18), (0.5, 0.25), (0.7, 0.35)];
+
 /// The line widths a sheet's tables may be drawn in, outline and cells, in paper mm.
 const TABLE_LINES: [(f64, f64); 4] = [(0.35, 0.18), (0.5, 0.25), (0.7, 0.35), (1.0, 0.5)];
 
@@ -1088,15 +1129,39 @@ const TABLE_LINES: [(f64, f64); 4] = [(0.35, 0.18), (0.5, 0.25), (0.7, 0.35), (1
 /// goes to every table there (`drawing.table.edit`), a row twice as high as its text.
 fn table_style_fields(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing, sheet: &Sheet) {
     let tables: Vec<u64> = drawing.tables.iter().filter(|table| table.sheet == sheet.id).map(|table| table.id).collect();
-    let Some(first) = tables.first().and_then(|id| drawing.tables.iter().find(|table| table.id == *id)) else { return };
+    table_style_rows(app, ui, drawing, &tables, ("sheet", sheet.id));
+}
+
+/// One table's text height and line widths, in the table panel: as [`table_style_fields`] does for
+/// a sheet's tables.
+pub(super) fn table_style(app: &mut SolveApp, ui: &mut egui::Ui, table: u64) {
+    let Ok(drawing) = app.session.drawing("drawing.inspect").cloned() else { return };
+    if drawing.tables.by_id(table).is_none() {
+        return;
+    }
+    let t = Tokens::get();
+    super::inset(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = t.space_2;
+        ui_kit::settings_form(ui, t.form_label_width + t.space_24, |ui| {
+            ui_kit::section_heading(ui, tr("ui.drawing_panel.table_style"));
+            table_style_rows(app, ui, &drawing, &[table], ("table", table));
+        });
+    });
+    ui.add_space(t.space_8);
+}
+
+/// The text height and line widths of `tables`, as the first one has them: a change goes to each
+/// (`drawing.table.edit`), a row twice as high as its text. `key` names the rows' typed text.
+fn table_style_rows(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing, tables: &[u64], key: (&str, u64)) {
+    let Some(first) = tables.first().and_then(|id| drawing.tables.by_id(*id)) else { return };
     let (cap, outline, cells) = (first.table.cap_mm, first.table.outline_line_mm, first.table.cell_line_mm);
     let mut edits: Vec<Value> = Vec::new();
 
     let context = ui.ctx().clone();
-    let text_id = ui.make_persistent_id(("drawing_table_text", app.session.uid, sheet.id));
+    let text_id = ui.make_persistent_id(("drawing_table_text", app.session.uid, key));
     let mut text = context.data(|data| data.get_temp::<String>(text_id)).unwrap_or_else(|| format!("{cap} mm"));
     let (enter, response) = ui_kit::row(ui, tr("ui.drawing_panel.table_text"), |ui| ui_kit::text_field_reserving(ui, &mut text, "", 0.0));
-    crate::scenario::publish_target("drawing:settings:table_text", response.rect);
+    crate::scenario::publish_target(&format!("drawing:{}:table_text", key.0), response.rect);
     if enter || response.lost_focus() {
         match text.trim().trim_end_matches("mm").trim().parse::<f64>() {
             Ok(mm) if mm > 0.0 && mm <= 50.0 => {
@@ -1114,11 +1179,11 @@ fn table_style_fields(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing, 
     let caption = |(outline, cells): (f64, f64)| format!("{outline} / {cells} mm");
     let mut chosen = None;
     let picker = ui_kit::row(ui, tr("ui.drawing_panel.table_lines"), |ui| {
-        ui_kit::dropdown_menu(ui, "drawing_table_lines", &caption((outline, cells)), |ui| {
+        ui_kit::dropdown_menu(ui, format!("drawing_table_lines_{}", key.0), &caption((outline, cells)), |ui| {
             for (index, pair) in TABLE_LINES.into_iter().enumerate() {
                 let text = caption(pair);
                 let option = ui_kit::list_picker(ui, &text, &text, pair == (outline, cells));
-                crate::scenario::publish_target(&format!("drawing:settings:table_lines:{index}"), option.rect);
+                crate::scenario::publish_target(&format!("drawing:{}:table_lines:{index}", key.0), option.rect);
                 if option.clicked() {
                     chosen = Some(pair);
                     ui.close();
@@ -1126,12 +1191,12 @@ fn table_style_fields(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing, 
             }
         })
     });
-    crate::scenario::publish_target("drawing:settings:table_lines", picker.rect);
+    crate::scenario::publish_target(&format!("drawing:{}:table_lines", key.0), picker.rect);
     if let Some((outline, cells)) = chosen {
         edits.push(json!({"outline_line_mm": outline, "cell_line_mm": cells}));
     }
     for set in edits {
-        for table in &tables {
+        for table in tables {
             if let Err(error) = app.run("drawing.table.edit", json!({"table": ids::encode(*table), "set": set})) {
                 app.set_status(error, true);
                 return;
