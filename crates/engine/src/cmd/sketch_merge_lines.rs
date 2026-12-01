@@ -7,6 +7,7 @@
 //! piece (its length, an equal length) goes. A point between two pieces that something else
 //! still uses (another line ending there, a dimension) stays, held on the merged line.
 //! Frame Members built on the sketch name the merged line in place of the ones that went.
+//! Drawn 3D lines merge the same way ([`solidcraft_sketch::Sketch::merge_drawn_lines`]).
 
 use std::f64::consts::{PI, TAU};
 
@@ -40,7 +41,7 @@ pub static COMMANDS: &[CommandSpec] = &[CommandSpec::new("sketch.merge_lines", "
     .output(output_schema_for::<MergeLinesResult>)
     .enabled(in_sketch)
     .params(concat!(
-        "curves: [line ids] (at least two, joined end to end on one straight line). The first keeps its id and runs from one outer end of the run to the other; the others go. ",
+        "curves: [line ids] (at least two, joined end to end on one straight line: lines on the sketch plane, or drawn 3D lines in a 3D sketch). The first keeps its id and runs from one outer end of the run to the other; the others go. ",
         "Direction relations of the pieces move onto it, their lengths go, and a point between pieces that another curve or a constraint uses stays on it. ",
         "Frame Members built on the sketch name it in place of the lines that went, and Rotate steps on those lines turn it. Returns line: the merged line's id, removed: [ids], frames: [Frame Members and Rotate steps changed]",
         created_doc!()
@@ -53,8 +54,33 @@ fn merge_lines(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad(cmd, format!("at most {MAX_LINES} lines at once")));
     }
     let frame_sketch = if s.sheet_sketching() { None } else { Some(sketch_store::target(s, p, cmd)?) };
+    // Drawn 3D lines merge as 3D lines; a run mixes no 2D and 3D lines.
+    let three_d = match frame_sketch {
+        Some(id) => {
+            let sk = sketch_store::read(&s.doc, id)?;
+            let drawn = ids.iter().filter(|l| sk.is_drawn_line(l)).count();
+            if drawn > 0 && drawn < ids.len() {
+                return Err(bad(cmd, "these are 3D lines and lines on the sketch plane: merge lines of one kind"));
+            }
+            drawn > 0
+        }
+        None => false,
+    };
     let ((line, removed, frames), info) = edit(s, p, cmd, true, |sk, doc| {
-        let (line, removed) = merge(sk, &ids, cmd)?;
+        let (line, removed) = match frame_sketch {
+            Some(id) if three_d => {
+                super::sketch_3d::off_traces(doc, id, ids.iter().map(String::as_str), cmd)?;
+                // Merged as the design's parameters place the lines now.
+                doc.apply_wire_values(&doc.param_values().0, sk)?;
+                sk.solve_wires_with(None, false);
+                let done = sk.merge_drawn_lines(&ids).map_err(|e| match e {
+                    solidcraft_sketch::SketchError::Invalid(why) => bad(cmd, why),
+                    e => e.into(),
+                })?;
+                (done.line, done.removed)
+            }
+            _ => merge(sk, &ids, cmd)?,
+        };
         let frames = frame_sketch.map(|id| follow_frames(doc, id, &line, &removed)).unwrap_or_default();
         Ok((line, removed, frames))
     })?;

@@ -60,7 +60,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         .at("SKETCH", "MODIFY")
         .icon("sketch_chamfer")
         .enabled(in_sketch)
-        .params(concat!("point | points: [corners] (every corner cut alike; a corner is a point reference or {a, b}) | a, b: a corner of two lines (two that share no end are first brought to where they meet, as in sketch.fillet); distance", created_doc!())),
+        .params(concat!("point | points: [corners] (every corner cut alike; a corner is a point reference or {a, b}) | a, b: a corner of two lines (two that share no end are first brought to where they meet, as in sketch.fillet); distance. In a 3D sketch, `a` and `b` may be two drawn 3D lines that share an end point: both are shortened and a 3D line joins them, the sharp corner stays as a 3D point on both lines (`virtual_corners`), and each distance is a dimension from it", created_doc!())),
     CommandSpec::new("sketch.chamfer.distance_angle", "Distance and Angle Chamfer", crate::checked!("sketch.chamfer.distance_angle", chamfer_dist_angle))
         .in_sketch_part()
         .contract(&CHAMFER_DISTANCE_ANGLE_CONTRACT)
@@ -68,7 +68,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         .at("SKETCH", "MODIFY")
         .icon("sketch_chamfer_angle")
         .enabled(in_sketch)
-        .params(concat!("point | points: [corners] (every corner cut alike; a corner is a point reference or {a, b}, and a point's `a` is the first of its two lines in curve order) | a, b: a corner of two lines (two that share no end are first brought to where they meet, as in sketch.fillet); distance: along a, angle: deg from a", created_doc!())),
+        .params(concat!("point | points: [corners] (every corner cut alike; a corner is a point reference or {a, b}, and a point's `a` is the first of its two lines in curve order) | a, b: a corner of two lines (two that share no end are first brought to where they meet, as in sketch.fillet); distance: along a, angle: deg from a. In a 3D sketch, `a` and `b` may be two drawn 3D lines that share an end point (as in sketch.chamfer.equal_distance); the angle is a 3D Angle dimension between `a` and the new line", created_doc!())),
     CommandSpec::new("sketch.chamfer.two_distance", "Two Distance Chamfer", crate::checked!("sketch.chamfer.two_distance", chamfer_two))
         .in_sketch_part()
         .contract(&CHAMFER_TWO_CONTRACT)
@@ -76,7 +76,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         .at("SKETCH", "MODIFY")
         .icon("sketch_chamfer_two_distances")
         .enabled(in_sketch)
-        .params(concat!("point | points: [corners] (every corner cut alike; a corner is a point reference or {a, b}, and a point's `a` is the first of its two lines in curve order) | a, b: a corner of two lines (two that share no end are first brought to where they meet, as in sketch.fillet); distance: along a, distance2: along b", created_doc!())),
+        .params(concat!("point | points: [corners] (every corner cut alike; a corner is a point reference or {a, b}, and a point's `a` is the first of its two lines in curve order) | a, b: a corner of two lines (two that share no end are first brought to where they meet, as in sketch.fillet); distance: along a, distance2: along b. In a 3D sketch, `a` and `b` may be two drawn 3D lines that share an end point (as in sketch.chamfer.equal_distance)", created_doc!())),
     CommandSpec::new("sketch.offset", "Offset", crate::checked!("sketch.offset", offset))
         .contract(&OFFSET_CONTRACT)
         .output(output_schema_for::<OffsetResult>)
@@ -2129,7 +2129,7 @@ fn refuse_spatial_corner(sk: &Sketch, p: &Value, cmd: &str) -> Result<()> {
         if cmd == "sketch.fillet" {
             return Err(bad(cmd, "not supported yet: filleting 3D or linked sketch curves, other than two drawn 3D lines that share an end point"));
         }
-        return Err(bad(cmd, "not supported yet: chamfering 3D or linked sketch curves"));
+        return Err(bad(cmd, "not supported yet: chamfering 3D or linked sketch curves, other than two drawn 3D lines that share an end point"));
     }
     Ok(())
 }
@@ -3084,7 +3084,14 @@ enum ChamferSecond {
     Angle(f64), // Degrees, as entered.
 }
 
-fn chamfer_dimension_binding(doc: &mut solidcraft_doc::Document, on_sheet: bool, base: &str, value: f64, unit: &str, cmd: &str) -> Result<String> {
+pub(super) fn chamfer_dimension_binding(
+    doc: &mut solidcraft_doc::Document,
+    on_sheet: bool,
+    base: &str,
+    value: f64,
+    unit: &str,
+    cmd: &str,
+) -> Result<String> {
     let expression = format!("{value} {unit}");
     if on_sheet {
         return Ok(expression);
@@ -3105,6 +3112,15 @@ fn chamfer_dimension_binding(doc: &mut solidcraft_doc::Document, on_sheet: bool,
 
 fn chamfer(s: &mut Session, p: &Value, cmd: &str, distance: f64, second: ChamferSecond) -> Result<Value> {
     let corners = corner_list(p, cmd)?;
+    // Corners of two drawn 3D lines are cut by 3D lines.
+    let second_3d = match second {
+        ChamferSecond::Equal => super::sketch_3d::Chamfer3dSecond::Equal,
+        ChamferSecond::Distance(d) => super::sketch_3d::Chamfer3dSecond::Distance(d),
+        ChamferSecond::Angle(deg) => super::sketch_3d::Chamfer3dSecond::AngleDeg(deg),
+    };
+    if let Some(cut) = super::sketch_3d::chamfer_3d(s, p, cmd, &corners, distance, second_3d)? {
+        return reply(cmd, cut);
+    }
     let on_sheet = s.sheet_sketching();
     let (out, info) = edit(s, p, cmd, false, |sk, doc| {
         // A corner symmetric to another is cut with it (#18075).

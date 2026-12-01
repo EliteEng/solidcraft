@@ -23,7 +23,7 @@ use crate::schema::sketch_3d::{
     Move3dParams, Move3dResult, OnPlaneParams, OnPlaneResult, POINT3_MUST, Point3dParams, Point3dResult, Spline3dParams, point3_coordinates,
 };
 use crate::schema::sketch_dimension::DimensionResult;
-use crate::schema::sketch_modify::FilletResult;
+use crate::schema::sketch_modify::{ChamferResult, FilletResult};
 use crate::schema::{TypedContract, output_schema_for};
 use crate::{Result, Session};
 
@@ -719,7 +719,7 @@ fn trace_wires(doc: &solidcraft_doc::Document, id: u64) -> std::collections::Has
 }
 
 /// Refused when any of `wires` is a motion trace's curve.
-fn off_traces<'a>(doc: &solidcraft_doc::Document, id: u64, mut wires: impl Iterator<Item = &'a str>, cmd: &str) -> Result<()> {
+pub(super) fn off_traces<'a>(doc: &solidcraft_doc::Document, id: u64, mut wires: impl Iterator<Item = &'a str>, cmd: &str) -> Result<()> {
     let traces = trace_wires(doc, id);
     match wires.find(|w| traces.contains(w)) {
         Some(w) => Err(bad(cmd, format!("`{w}` is a motion trace's curve, which the motion places: draw a curve on it and constrain that"))),
@@ -747,13 +747,11 @@ pub(super) fn join_in(sk: &mut solidcraft_sketch::Sketch, doc: &solidcraft_doc::
     Ok(joints.into_iter().filter(|j| !on_traces.contains(j)).collect())
 }
 
-/// `sketch.fillet` on corners of drawn 3D lines (#21319), for the bends of a tube path: each
-/// corner `{a, b}` of two drawn 3D lines that share an end point is rounded with a 3D arc in
-/// the plane of the two lines ([`solidcraft_sketch::Sketch::fillet_drawn_lines`]). The first
-/// arc carries the radius dimension, with a parameter of its own, and the others are equal to
-/// it. `None` when no corner names two drawn 3D lines, for the planar command (which refuses
-/// every other 3D curve).
-pub(super) fn fillet_3d(s: &mut Session, p: &Value, cmd: &str, radius: &str, corners: &[Value]) -> Result<Option<FilletResult>> {
+/// The corners `{a, b}` of two drawn 3D lines that a fillet or chamfer (`doing`: "filleting" or
+/// "chamfering") names, in the sketch `p` targets. `None` when no corner names two drawn 3D lines,
+/// for the planar command; refused when 3D corners are mixed with planar ones or a 3D curve that
+/// is not a drawn line is named.
+fn drawn_line_corners(s: &mut Session, p: &Value, cmd: &str, corners: &[Value], doing: &str) -> Result<Option<(u64, Vec<(String, String)>)>> {
     if s.sheet_sketching() {
         return Ok(None);
     }
@@ -777,13 +775,115 @@ pub(super) fn fillet_3d(s: &mut Session, p: &Value, cmd: &str, radius: &str, cor
         return Err(bad(
             cmd,
             if spatial {
-                "not supported yet: filleting 3D or linked sketch curves, other than two drawn 3D lines that share an end point"
+                format!("not supported yet: {doing} 3D or linked sketch curves, other than two drawn 3D lines that share an end point")
             } else {
-                "round 3D corners and corners on the sketch plane in separate steps"
+                "finish 3D corners and corners on the sketch plane in separate steps".to_string()
             },
         ));
     }
-    let pairs: Vec<(String, String)> = pairs.into_iter().flatten().collect();
+    Ok(Some((id, pairs.into_iter().flatten().collect())))
+}
+
+/// How far along the second line a 3D chamfer cuts, as the command gives it: degrees for an angle.
+#[derive(Clone, Copy)]
+pub(super) enum Chamfer3dSecond {
+    Equal,
+    Distance(f64),
+    AngleDeg(f64),
+}
+
+/// `sketch.chamfer.*` on corners of drawn 3D lines: each corner `{a, b}` of two drawn 3D lines
+/// that share an end point is cut by a drawn 3D line
+/// ([`solidcraft_sketch::Sketch::chamfer_drawn_lines`]). The sharp corner stays as a 3D point on
+/// both lines, and each distance (or the angle) is a dimension from it with a parameter shared by
+/// every corner of the call, as the planar chamfer names them. `None` when no corner names two
+/// drawn 3D lines, for the planar command.
+pub(super) fn chamfer_3d(
+    s: &mut Session,
+    p: &Value,
+    cmd: &str,
+    corners: &[Value],
+    distance: f64,
+    second: Chamfer3dSecond,
+) -> Result<Option<ChamferResult>> {
+    let Some((id, pairs)) = drawn_line_corners(s, p, cmd, corners, "chamfering")? else { return Ok(None) };
+    let said = |e: solidcraft_sketch::SketchError| match e {
+        solidcraft_sketch::SketchError::Invalid(why) => bad(cmd, why),
+        e => e.into(),
+    };
+    let ((curves, virtual_corners, moved), info) = edit(s, p, cmd, true, |sk, doc| {
+        off_traces(doc, id, pairs.iter().flat_map(|(a, b)| [a.as_str(), b.as_str()]), cmd)?;
+        join_all(sk, doc, id)?;
+        // Cut as the design's parameters place the lines now.
+        doc.apply_wire_values(&doc.param_values().0, sk)?;
+        sk.solve_wires_with(None, false);
+        let sketch_second = match second {
+            Chamfer3dSecond::Equal => solidcraft_sketch::DrawnChamferSecond::Equal,
+            Chamfer3dSecond::Distance(d) => solidcraft_sketch::DrawnChamferSecond::Distance(d),
+            Chamfer3dSecond::AngleDeg(deg) => solidcraft_sketch::DrawnChamferSecond::Angle(deg.to_radians()),
+        };
+        // Refused before any parameter is made, with the sketch as it was.
+        let mut trial = sk.clone();
+        for (a, b) in &pairs {
+            trial.chamfer_drawn_lines(a, b, distance, sketch_second).map_err(said)?;
+        }
+        let first = super::sketch_modify::chamfer_dimension_binding(doc, false, "chamfer_distance", distance, "mm", cmd)?;
+        let other = match second {
+            Chamfer3dSecond::Equal => first.clone(),
+            Chamfer3dSecond::Distance(d) => super::sketch_modify::chamfer_dimension_binding(doc, false, "chamfer_second_distance", d, "mm", cmd)?,
+            Chamfer3dSecond::AngleDeg(deg) => super::sketch_modify::chamfer_dimension_binding(doc, false, "chamfer_angle", deg, "deg", cmd)?,
+        };
+        let (mut lines, mut kept, mut moved): (Vec<String>, Vec<String>, Vec<String>) = Default::default();
+        for (a, b) in &pairs {
+            let made = sk.chamfer_drawn_lines(a, b, distance, sketch_second).map_err(said)?;
+            let at = |wire: &str, index: usize| WirePoint { wire: wire.to_string(), index };
+            let corner = at(&made.corner, 0);
+            let end_on = |line: &str| -> Option<WirePoint> {
+                sk.wire_constraints.iter().find_map(|c| match &c.kind {
+                    WireConstraintKind::Coincident { a: p, b: q } if p.wire == line && q.wire == made.line => Some(p.clone()),
+                    WireConstraintKind::Coincident { a: q, b: p } if p.wire == line && q.wire == made.line => Some(p.clone()),
+                    _ => None,
+                })
+            };
+            let (Some(end_a), Some(end_b)) = (end_on(a), end_on(b)) else {
+                return Err(bad(cmd, "the chamfer line was not joined to the lines"));
+            };
+            sk.add_wire_dimension(WireConstraintKind::Distance { a: corner.clone(), b: end_a, value: made.distances[0] }, Some(first.clone()), false)
+                .map_err(said)?;
+            let second_kind = match made.angle.clone() {
+                Some(angle) => angle,
+                None => WireConstraintKind::Distance { a: corner, b: end_b, value: made.distances[1] },
+            };
+            sk.add_wire_dimension(second_kind, Some(other.clone()), false).map_err(said)?;
+            lines.push(made.line);
+            kept.push(made.corner);
+            for id in made.moved {
+                if !moved.contains(&id) {
+                    moved.push(id);
+                }
+            }
+        }
+        Ok((lines, kept, moved))
+    })?;
+    Ok(Some(ChamferResult {
+        curves,
+        virtual_corners,
+        moved_to_virtual_corner: moved,
+        offset_released: Vec::new(),
+        sketch: info,
+        created: None,
+        param_warnings: Vec::new(),
+    }))
+}
+
+/// `sketch.fillet` on corners of drawn 3D lines (#21319), for the bends of a tube path: each
+/// corner `{a, b}` of two drawn 3D lines that share an end point is rounded with a 3D arc in
+/// the plane of the two lines ([`solidcraft_sketch::Sketch::fillet_drawn_lines`]). The first
+/// arc carries the radius dimension, with a parameter of its own, and the others are equal to
+/// it. `None` when no corner names two drawn 3D lines, for the planar command (which refuses
+/// every other 3D curve).
+pub(super) fn fillet_3d(s: &mut Session, p: &Value, cmd: &str, radius: &str, corners: &[Value]) -> Result<Option<FilletResult>> {
+    let Some((id, pairs)) = drawn_line_corners(s, p, cmd, corners, "filleting")? else { return Ok(None) };
     let said = |e: solidcraft_sketch::SketchError| match e {
         solidcraft_sketch::SketchError::Invalid(why) => bad(cmd, why),
         e => e.into(),

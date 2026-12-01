@@ -2145,7 +2145,9 @@ fn sketch_entity_items(app: &SolveApp) -> Vec<Item> {
     }
     // #20317: lines joined end to end on one straight line become one. The whole selection goes,
     // so an arc in it is refused rather than left out.
-    if lines.len() >= 2 {
+    // Drawn 3D lines merge too, in a 3D sketch.
+    let lines_3d = curves.iter().filter(|id| ss.sketch.is_drawn_line(id)).count();
+    if lines.len() >= 2 || lines_3d >= 2 {
         v.push(cmd(app, "sketch.merge_lines", "Merge Lines").with(json!({ "curves": curves })));
     }
     // Projected geometry: the whole projection, or just the selected members (Delete).

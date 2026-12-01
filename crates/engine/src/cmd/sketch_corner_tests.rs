@@ -1250,7 +1250,7 @@ fn a_fillet_rounds_several_3d_corners_with_one_radius() {
 /// #21319: what Fillet does not round in 3D is refused with its reason, and the design stays as
 /// it was: lines that share no end point, lines in one straight line, a radius that needs more
 /// of a line than there is, a 3D arc or spline, and 3D corners mixed with planar ones. Chamfer
-/// still takes no 3D lines.
+/// takes no 3D arc either.
 #[test]
 fn a_fillet_on_3d_lines_refuses_what_has_no_corner_to_round() {
     let mut s = new_sketch_3d();
@@ -1286,9 +1286,84 @@ fn a_fillet_on_3d_lines_refuses_what_has_no_corner_to_round() {
         "not supported yet: filleting 3D or linked sketch curves",
     );
     refused("sketch.fillet", json!({"point": format!("{}.end", c[0]), "radius": 5}), "a 3D corner is given as its two 3D lines");
+    refused("sketch.chamfer.equal_distance", json!({"a": c[1], "b": arc, "distance": 5}), "not supported yet: chamfering 3D or linked sketch curves");
+    refused("sketch.chamfer.equal_distance", json!({"a": c[0], "b": apart, "distance": 5}), "share an end point");
+    refused("sketch.chamfer.equal_distance", json!({"a": c[0], "b": c[1], "distance": 80}), "too large for that corner");
+    refused("sketch.chamfer.distance_angle", json!({"a": c[0], "b": c[1], "distance": 5, "angle": 95}), "does not meet the other line");
     refused(
-        "sketch.chamfer.equal_distance",
-        json!({"a": c[0], "b": c[1], "distance": 5}),
-        "not supported yet: chamfering 3D or linked sketch curves",
+        "sketch.chamfer.two_distance",
+        json!({"points": [{"a": c[0], "b": c[1]}, {"a": flat[0], "b": flat[1]}], "distance": 5, "distance2": 5}),
+        "3D corners and corners on the sketch plane in separate steps",
     );
+}
+
+/// A 3D chamfer cuts the corner of a fixed path with a 3D line 20 mm back on each line. The
+/// sharp corner stays as a 3D point that takes nothing but the two distance dimensions, which
+/// share one parameter: changing it to 30 moves both cut ends to 30 mm from the corner.
+#[test]
+fn a_3d_chamfer_cuts_the_corner_and_its_distance_can_be_edited() {
+    let mut s = new_sketch_3d();
+    let c = curves(&run(&mut s, "sketch.line3d", json!({"points": [[0, 0, 0], [100, 0, 0], [100, 0, 80]]})));
+    run(
+        &mut s,
+        "sketch.constraint.fix",
+        json!({"entities": [format!("{}.start", c[0]), format!("{}.end", c[0]), format!("{}.end", c[1])], "fixed": true}),
+    );
+    let r = run(&mut s, "sketch.chamfer.equal_distance", json!({"a": c[0], "b": c[1], "distance": 20}));
+    assert!(wires_solved(&s), "{r}");
+    let cut = curves(&r)[0].clone();
+    assert!(near3(fit(&s, &cut)[0], [80.0, 0.0, 0.0]) && near3(fit(&s, &cut)[1], [100.0, 0.0, 20.0]), "{:?}", fit(&s, &cut));
+    let corner = r["virtual_corners"][0].as_str().expect("the corner is kept").to_string();
+    assert!(near3(fit(&s, &corner)[0], [100.0, 0.0, 0.0]));
+    let k = sk(&s);
+    let distances: Vec<_> = k
+        .wire_constraints
+        .iter()
+        .filter(|x| matches!(&x.kind, solidcraft_sketch::WireConstraintKind::Distance { a, .. } if a.wire == corner))
+        .collect();
+    assert_eq!(distances.len(), 2, "{:?}", k.wire_constraints);
+    assert_eq!(distances[0].param, distances[1].param, "one parameter for both distances");
+    let param = distances[0].param.clone().expect("the distance has a parameter");
+    run(&mut s, "parameters.change", json!({"name": param, "expression": "30 mm"}));
+    assert!(wires_solved(&s));
+    assert!(near3(fit(&s, &c[0])[0], [0.0, 0.0, 0.0]) && near3(fit(&s, &c[0])[1], [70.0, 0.0, 0.0]), "{:?}", fit(&s, &c[0]));
+    assert!(near3(fit(&s, &c[1])[0], [100.0, 0.0, 30.0]) && near3(fit(&s, &c[1])[1], [100.0, 0.0, 80.0]), "{:?}", fit(&s, &c[1]));
+    assert!(near3(fit(&s, &cut)[0], [70.0, 0.0, 0.0]) && near3(fit(&s, &cut)[1], [100.0, 0.0, 30.0]), "{:?}", fit(&s, &cut));
+}
+
+/// Two distances and a distance with an angle cut a 3D corner as the planar chamfers do: 30 mm
+/// along the first line and 10 along the second; or 20 mm along the first at 30° to it, which
+/// reaches 20·tan 30° along the second at a square corner, held by an Angle with its own
+/// parameter that follows an edit to 45° (then 20 mm along each).
+#[test]
+fn two_distance_and_distance_angle_chamfers_cut_3d_corners() {
+    let mut s = new_sketch_3d();
+    let c = curves(&run(&mut s, "sketch.line3d", json!({"points": [[0, 0, 0], [100, 0, 0], [100, 60, 80]]})));
+    let r = run(&mut s, "sketch.chamfer.two_distance", json!({"a": c[0], "b": c[1], "distance": 30, "distance2": 10}));
+    assert!(wires_solved(&s), "{r}");
+    let cut = curves(&r)[0].clone();
+    assert!(near3(fit(&s, &cut)[0], [70.0, 0.0, 0.0]) && near3(fit(&s, &cut)[1], [100.0, 6.0, 8.0]), "{:?}", fit(&s, &cut));
+
+    let mut s = new_sketch_3d();
+    let c = curves(&run(&mut s, "sketch.line3d", json!({"points": [[0, 0, 0], [100, 0, 0], [100, 0, 80]]})));
+    run(
+        &mut s,
+        "sketch.constraint.fix",
+        json!({"entities": [format!("{}.start", c[0]), format!("{}.end", c[0]), format!("{}.end", c[1])], "fixed": true}),
+    );
+    let r = run(&mut s, "sketch.chamfer.distance_angle", json!({"a": c[0], "b": c[1], "distance": 20, "angle": 30}));
+    assert!(wires_solved(&s), "{r}");
+    let cut = curves(&r)[0].clone();
+    let reach = 20.0 * 30f64.to_radians().tan();
+    assert!(near3(fit(&s, &cut)[0], [80.0, 0.0, 0.0]) && near3(fit(&s, &cut)[1], [100.0, 0.0, reach]), "{:?}", fit(&s, &cut));
+    let k = sk(&s);
+    let angle = k
+        .wire_constraints
+        .iter()
+        .find(|x| matches!(x.kind, solidcraft_sketch::WireConstraintKind::Angle { .. }))
+        .and_then(|x| x.param.clone())
+        .expect("the angle is a dimension with a parameter");
+    run(&mut s, "parameters.change", json!({"name": angle, "expression": "45 deg"}));
+    assert!(wires_solved(&s));
+    assert!(near3(fit(&s, &cut)[0], [80.0, 0.0, 0.0]) && near3(fit(&s, &cut)[1], [100.0, 0.0, 20.0]), "{:?}", fit(&s, &cut));
 }

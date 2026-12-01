@@ -506,9 +506,18 @@ or finish the line, click one of its points and drag the X, Y or Z arrow.
 pipe path: pick the two lines and give the radius. Both lines are shortened and a 3D arc in
 their plane joins them, tangent to both. The radius is a dimension with its own parameter, so
 you can change it later. A constraint that held the sharp corner (a fixed point, a dimension to
-it, a third curve joined there) holds a 3D point that stays at the corner on both lines. Fillet
-takes no other 3D curve, and Chamfer takes none. Scripts call `sketch.fillet` with the two lines
-as `a` and `b`.
+it, a third curve joined there) holds a 3D point that stays at the corner on both lines.
+
+**Chamfer** cuts the same kind of corner with a 3D line: pick the two lines and give the distance
+(Equal Distance), the two distances (Two Distance) or a distance and an angle (Distance and
+Angle), as on the sketch plane. The sharp corner always stays as a 3D point on both lines, and
+each distance (or the angle) is a dimension from it with its own parameter. Fillet and Chamfer
+take no other 3D curve. Scripts call `sketch.fillet` or `sketch.chamfer.*` with the two lines as
+`a` and `b`.
+
+**Merge Lines** joins drawn 3D lines that run end to end on one straight line into the first one
+picked, as it does lines on the sketch plane. A frame run drawn as several 3D lines then makes
+one member at its full length.
 
 Enable **Select 3D sketch curve points** in **Preferences > Sketch** to show and select drawn
 3D curve points as construction references after finishing the sketch. This option is off by default.

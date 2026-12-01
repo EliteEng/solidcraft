@@ -1163,6 +1163,36 @@ fn fillet_tool_rounds_the_corner_of_two_picked_3d_lines() {
     assert_eq!(tangents, 2, "{:?}", ss.sketch.wire_constraints);
 }
 
+/// The Chamfer tool takes two drawn 3D lines and cuts the corner they share with a 3D line 20 mm
+/// back on each, in one undo step.
+#[test]
+fn chamfer_tool_cuts_the_corner_of_two_picked_3d_lines() {
+    let mut h = crate::scenario::Harness::new();
+    h.app.run("sketch.create", json!({"plane":"XY"})).unwrap();
+    h.app.run("sketch.options", json!({"sketch_3d":true})).unwrap();
+    h.app.run("sketch.line3d", json!({"points":[[0,0,0],[100,0,0],[100,0,80]]})).unwrap();
+    h.app.run("view.fit", json!({})).unwrap();
+    h.settle();
+    let undo = h.app.session.undo.len();
+    h.step(&json!({"start":"sketch.chamfer.equal_distance"})).unwrap();
+    h.frames(2);
+    for point in [[40, 0, 0], [100, 0, 40]] {
+        h.step(&json!({"click":{"world":point}})).unwrap();
+        h.frames(2);
+    }
+    assert_eq!(h.app.dialog.as_ref().unwrap().inputs[0].items.len(), 2, "{:?}", h.app.status);
+    set_size(&mut h.app, "20 mm");
+    apply(&mut h);
+    assert!(h.app.dialog.is_none(), "{:?}", h.app.status);
+    assert_eq!(h.app.session.undo.len(), undo + 1);
+    let st = h.app.session.world_state().unwrap();
+    let ss = st.sketch(h.app.session.active_sketch.unwrap()).unwrap();
+    assert!(ss.report.wires_ok());
+    let near = |p: solidcore_record::Vec3, x: f64, z: f64| (p.x - x).abs() < 1e-6 && p.y.abs() < 1e-6 && (p.z - z).abs() < 1e-6;
+    let cut = ss.sketch.wires.iter().any(|w| matches!(w.fit.as_slice(), [a, b] if near(*a, 80.0, 0.0) && near(*b, 100.0, 20.0)));
+    assert!(cut, "{:?}", ss.sketch.wires.iter().map(|w| &w.fit).collect::<Vec<_>>());
+}
+
 /// An ellipse's axis is never a side of a Fillet or Chamfer corner (the engine refuses it), so a
 /// line drawn from the major end is no corner the picker offers.
 #[test]

@@ -35,8 +35,9 @@ whole length. Its direction relations stay and the pieces' lengths go. A line en
 pieces stays on the merged line. A Frame Member already built on the sketch names the merged line
 in place of the ones that went, and drops their names and corner overrides; a Rotate step on a
 line that went turns the merged member. Separate Frame Members on different lines of the run each
-name the merged line, so they overlap: delete the extra ones. Merge Lines takes lines of a 2D
-sketch; 3D sketch lines (`sketch.line3d`) are refused with `unknown curve`.
+name the merged line, so they overlap: delete the extra ones. Merge Lines also takes drawn 3D
+lines (`sketch.line3d`) that run end to end on one straight line; 3D and 2D lines are not merged
+together.
 
 ```json
 {"command": "sketch.merge_lines", "params": {"curves": ["l1", "l2", "l3"]}}

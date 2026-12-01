@@ -232,3 +232,49 @@ fn a_rotate_step_on_a_merged_away_line_turns_the_merged_member() {
     let tall = bs[0]["bbox"]["max"][2].as_f64().unwrap() - bs[0]["bbox"]["min"][2].as_f64().unwrap();
     assert!(tall > 41.0, "the 600 mm member is turned: {m}");
 }
+
+/// A 3D frame run drawn as two pieces up a slope: before the merge, a Frame Member makes two
+/// tubes; merged, the first line runs the whole 600 mm slope and the member is one tube. The
+/// line along Z after it stays joined to the merged line's far end.
+#[test]
+fn a_3d_run_merges_into_one_line_and_one_tube() {
+    let mut s = Session::default();
+    run(&mut s, "sketch.create", json!({"plane": "XY", "name": "Frame"}));
+    run(&mut s, "sketch.options", json!({"sketch_3d": true}));
+    let c = ids(&run(&mut s, "sketch.line3d", json!({"points": [[0, 0, 0], [180, 0, 240], [360, 0, 480], [360, 0, 0]]}))["curves"]);
+    run(&mut s, "sketch.finish", json!({}));
+    let tube = json!({"kind": "round_tube", "diameter": 42.4, "wall": 3.2});
+    run(&mut s, "frame.member", json!({"sketch": "Frame", "profile": tube, "lines": [c[0], c[1]]}));
+    let bodies = |s: &mut Session| run(s, "inspect.measure", json!({}))["bodies"].as_array().unwrap().len();
+    assert_eq!(bodies(&mut s), 2);
+
+    run(&mut s, "sketch.edit", json!({"sketch": "Frame"}));
+    let out = run(&mut s, "sketch.merge_lines", json!({"curves": [c[0], c[1]]}));
+    assert_eq!(out["line"], json!(c[0]), "{out}");
+    assert_eq!(ids(&out["removed"]), vec![c[1].clone()]);
+    assert_eq!(ids(&out["frames"]).len(), 1, "{out}");
+    let sk = sketch(&s);
+    let fit = |id: &str| sk.wires.iter().find(|w| w.id == id).unwrap().fit.clone();
+    let line = fit(&c[0]);
+    assert!(
+        line[0].dist(solidcore_record::Vec3::new(0.0, 0.0, 0.0)) < 1e-6 && line[1].dist(solidcore_record::Vec3::new(360.0, 0.0, 480.0)) < 1e-6,
+        "{line:?}"
+    );
+    assert!(!sk.wires.iter().any(|w| w.id == c[1]));
+    assert!(sk.wire_constraints_hold(), "{:?}", sk.wire_constraints);
+    run(&mut s, "sketch.finish", json!({}));
+    assert_eq!(bodies(&mut s), 1);
+}
+
+/// 3D lines and lines on the sketch plane are not one run.
+#[test]
+fn a_3d_line_and_a_2d_line_do_not_merge() {
+    let mut s = new_sketch();
+    run(&mut s, "sketch.options", json!({"sketch_3d": true}));
+    let three = ids(&run(&mut s, "sketch.line3d", json!({"points": [[0, 0, 0], [50, 0, 0]]}))["curves"]);
+    run(&mut s, "sketch.line", json!({"points": [[50, 0], [100, 0]], "infer": false}));
+    let before = s.doc.to_json();
+    let e = s.execute("sketch.merge_lines", &json!({"curves": [three[0], "l1"]})).unwrap_err().to_string();
+    assert!(e.contains("merge lines of one kind"), "{e}");
+    assert_eq!(s.doc.to_json(), before);
+}

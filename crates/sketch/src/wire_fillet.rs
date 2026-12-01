@@ -8,6 +8,7 @@
 //! a dimension to it, a third curve joined there) goes to a 3D point kept at the corner on both
 //! lines, the way the planar Fillet keeps a virtual corner.
 
+use solidcore_record::Vec3;
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::services::constraint;
 
@@ -63,7 +64,183 @@ fn own_points(kind: &mut WireConstraintKind) -> Vec<&mut WirePoint> {
     }
 }
 
+/// The corner where two drawn 3D lines share an end point, as a fillet or chamfer finds it.
+#[derive(Clone, Debug)]
+pub(crate) struct DrawnCorner {
+    /// The end of `a` and of `b` at the corner (0 = start, 1 = end).
+    pub ia: usize,
+    pub ib: usize,
+    /// The corner and each line's far end.
+    pub corner: Vec3,
+    pub far_a: Vec3,
+    pub far_b: Vec3,
+    pub space: crate::WireSpace,
+}
+
+/// How a corner of two drawn 3D lines is finished, in the words of its refusals.
+#[derive(Clone, Copy)]
+pub(crate) enum CornerFinish {
+    Round,
+    Cut,
+}
+
+impl CornerFinish {
+    fn verb(self) -> &'static str {
+        match self {
+            CornerFinish::Round => "round",
+            CornerFinish::Cut => "cut",
+        }
+    }
+    fn done(self) -> &'static str {
+        match self {
+            CornerFinish::Round => "rounded",
+            CornerFinish::Cut => "cut",
+        }
+    }
+    fn noun(self) -> &'static str {
+        match self {
+            CornerFinish::Round => "a fillet",
+            CornerFinish::Cut => "a chamfer",
+        }
+    }
+}
+
+fn end_of(wire: &str, index: usize) -> WirePoint {
+    WirePoint { wire: wire.to_string(), index }
+}
+
 impl Sketch {
+    /// The corner where the drawn 3D lines `a` and `b` share an end point (at one place, or
+    /// joined), refused with the reason where there is none or where shortening a line would
+    /// break a constraint that cannot follow the corner.
+    pub(crate) fn drawn_corner(&self, a: &str, b: &str, finish: CornerFinish) -> Result<DrawnCorner> {
+        let bad = |m: String| SketchError::Invalid(m);
+        if a == b {
+            return Err(bad("a corner is between two different 3D lines".into()));
+        }
+        let line =
+            |id: &str| self.wires.iter().find(|w| w.id == id && w.link.is_none() && w.fit.len() == 2 && w.arc.is_none() && w.control.is_none());
+        let (Some(wa), Some(wb)) = (line(a), line(b)) else {
+            return Err(bad(format!("a 3D corner is {} between two drawn 3D lines", finish.done())));
+        };
+        if wa.space != wb.space {
+            return Err(bad("these 3D lines are in different coordinate spaces (one fixed in the world, one in its component)".into()));
+        }
+        let joined = |p: &WirePoint, q: &WirePoint| {
+            self.wire_constraints
+                .iter()
+                .any(|c| matches!(&c.kind, WireConstraintKind::Coincident { a, b } if (a == p && b == q) || (a == q && b == p)))
+        };
+        let shared = [(0usize, 0usize), (0, 1), (1, 0), (1, 1)].into_iter().find(|(ia, ib)| {
+            matches!((wa.fit.get(*ia), wb.fit.get(*ib)), (Some(p), Some(q)) if p.dist(*q) < MEET) || joined(&end_of(a, *ia), &end_of(b, *ib))
+        });
+        let Some((ia, ib)) = shared else {
+            return Err(bad(format!(
+                "`{a}` and `{b}` do not share an end point: {} {}s the corner where two 3D lines meet",
+                finish.noun(),
+                finish.verb()
+            )));
+        };
+        let (Some(corner), Some(corner_b), Some(far_a), Some(far_b)) =
+            (wa.fit.get(ia).copied(), wb.fit.get(ib).copied(), wa.fit.get(1 - ia).copied(), wb.fit.get(1 - ib).copied())
+        else {
+            return Err(bad(format!("a 3D corner is {} between two drawn 3D lines", finish.done())));
+        };
+        if corner.dist(corner_b) > ACCEPT {
+            return Err(bad(format!("`{a}` and `{b}` are joined at ends that are apart: the 3D sketch is not solved there")));
+        }
+        for c in &self.wire_constraints {
+            match &c.kind {
+                WireConstraintKind::Tangent { line, arc, line_end, .. } if (line == a && *line_end == ia) || (line == b && *line_end == ib) => {
+                    return Err(bad(format!("`{line}` is already tangent to the arc `{arc}` at that end: there is no corner to {}", finish.verb())));
+                }
+                WireConstraintKind::Equal { a: x, b: y, arcs: false } if [a, b].contains(&x.as_str()) != [a, b].contains(&y.as_str()) => {
+                    let (line, other) = if [a, b].contains(&x.as_str()) { (x, y) } else { (y, x) };
+                    return Err(bad(format!(
+                        "`{line}` is held equal in length to `{other}` by `{}`, and {} shortens it: remove that constraint first",
+                        c.id,
+                        finish.noun()
+                    )));
+                }
+                _ => {}
+            }
+        }
+        Ok(DrawnCorner { ia, ib, corner, far_a, far_b, space: wa.space })
+    }
+
+    /// Shorten `a` and `b` to `on_a` and `on_b` at the corner `c`, drop their joint there, and
+    /// move what else held the corner to a 3D point kept there on both lines. With `always`, the
+    /// point is kept even when nothing held the corner. The point and the constraints moved.
+    pub(crate) fn shorten_at_drawn_corner(
+        &mut self,
+        a: &str,
+        b: &str,
+        c: &DrawnCorner,
+        on_a: Vec3,
+        on_b: Vec3,
+        always: bool,
+    ) -> Result<(Option<String>, Vec<String>)> {
+        let bad = |m: String| SketchError::Invalid(m);
+        let (corner_a, corner_b) = (end_of(a, c.ia), end_of(b, c.ib));
+        for (id, index, to) in [(a, c.ia, on_a), (b, c.ib, on_b)] {
+            let Some(w) = self.wires.iter_mut().find(|w| w.id == id) else { continue };
+            if let Some(at) = w.fit.get_mut(index) {
+                *at = to;
+            }
+            w.pts = drawn_polyline(&w.fit)?;
+        }
+        // The lines no longer meet: their joint goes.
+        self.wire_constraints.retain(|k| !matches!(&k.kind, WireConstraintKind::Coincident { a: p, b: q } if (*p == corner_a && *q == corner_b) || (*p == corner_b && *q == corner_a)));
+        // What else held the corner holds a point kept there, on both lines.
+        let holds = |kind: &mut WireConstraintKind| own_points(kind).iter().any(|p| **p == corner_a || **p == corner_b);
+        let mut moved: Vec<String> = Vec::new();
+        for k in &mut self.wire_constraints {
+            if holds(&mut k.kind) {
+                moved.push(k.id.clone());
+            }
+        }
+        if moved.is_empty() && !always {
+            return Ok((None, moved));
+        }
+        let point = self.add_drawn_wire_in(&[c.corner], c.space)?;
+        let at = end_of(&point, 0);
+        for k in &mut self.wire_constraints {
+            for p in own_points(&mut k.kind) {
+                if *p == corner_a || *p == corner_b {
+                    *p = at.clone();
+                }
+            }
+        }
+        // Both lines' ends held alike now say one thing twice: once is enough.
+        let mut twice: Vec<String> = Vec::new();
+        for (i, k) in self.wire_constraints.iter().enumerate() {
+            let Some(earlier) = self.wire_constraints.iter().take(i).find(|earlier| earlier.kind.same_as(&k.kind)) else { continue };
+            if !moved.contains(&k.id) {
+                continue;
+            }
+            // Two ends fixed by coordinates of their own cannot become one point fixed
+            // once: dropping either would lose the place or the expressions it holds.
+            if let (WireConstraintKind::Fix { at: here, exprs: first, .. }, WireConstraintKind::Fix { at: there, exprs: second, .. }) =
+                (&earlier.kind, &k.kind)
+                && (first != second || here.dist(*there) > ACCEPT)
+            {
+                return Err(bad(format!(
+                    "both lines' ends at the corner are fixed, each by its own coordinates (`{}` and `{}`): remove one of them first",
+                    earlier.id, k.id
+                )));
+            }
+            twice.push(k.id.clone());
+        }
+        self.wire_constraints.retain(|k| !twice.contains(&k.id));
+        // And what a move left naming one point twice (a distance between the two ends).
+        self.prune_wire_constraints();
+        moved.retain(|id| self.wire_constraints.iter().any(|k| k.id == *id));
+        for line in [a, b] {
+            self.add_wire_constraint(WireConstraintKind::PointOnLine { p: at.clone(), line: line.to_string() })?;
+        }
+        Ok((Some(point), moved))
+    }
+
     /// Round the corner where the drawn 3D lines `a` and `b` share an end point with an arc of
     /// radius `r` (mm) in the plane of the two lines: both lines are shortened to where the arc
     /// leaves them, and a Tangent holds each on its end of the arc. The radius is the caller's
@@ -72,59 +249,11 @@ impl Sketch {
     /// corner or the round does not fit.
     pub fn fillet_drawn_lines(&mut self, a: &str, b: &str, r: f64) -> Result<DrawnFillet> {
         let bad = |m: String| SketchError::Invalid(m);
-        if a == b {
-            return Err(bad("a corner is between two different 3D lines".into()));
-        }
-        let line =
-            |id: &str| self.wires.iter().find(|w| w.id == id && w.link.is_none() && w.fit.len() == 2 && w.arc.is_none() && w.control.is_none());
-        let (Some(wa), Some(wb)) = (line(a), line(b)) else {
-            return Err(bad("a 3D corner is rounded between two drawn 3D lines".into()));
-        };
-        if wa.space != wb.space {
-            return Err(bad("these 3D lines are in different coordinate spaces (one fixed in the world, one in its component)".into()));
-        }
+        let c = self.drawn_corner(a, b, CornerFinish::Round)?;
         if !(r.is_finite() && r > 0.0) {
             return Err(bad("the radius must be positive".into()));
         }
-        let space = wa.space;
-        let end = |wire: &str, index: usize| WirePoint { wire: wire.to_string(), index };
-        let joined = |p: &WirePoint, q: &WirePoint| {
-            self.wire_constraints
-                .iter()
-                .any(|c| matches!(&c.kind, WireConstraintKind::Coincident { a, b } if (a == p && b == q) || (a == q && b == p)))
-        };
-        // The end they share: at one place, or joined.
-        let shared = [(0usize, 0usize), (0, 1), (1, 0), (1, 1)].into_iter().find(|(ia, ib)| {
-            matches!((wa.fit.get(*ia), wb.fit.get(*ib)), (Some(p), Some(q)) if p.dist(*q) < MEET) || joined(&end(a, *ia), &end(b, *ib))
-        });
-        let Some((ia, ib)) = shared else {
-            return Err(bad(format!("`{a}` and `{b}` do not share an end point: a fillet rounds the corner where two 3D lines meet")));
-        };
-        let (Some(corner), Some(corner_b), Some(far_a), Some(far_b)) =
-            (wa.fit.get(ia).copied(), wb.fit.get(ib).copied(), wa.fit.get(1 - ia).copied(), wb.fit.get(1 - ib).copied())
-        else {
-            return Err(bad("a 3D corner is rounded between two drawn 3D lines".into()));
-        };
-        if corner.dist(corner_b) > ACCEPT {
-            return Err(bad(format!("`{a}` and `{b}` are joined at ends that are apart: the 3D sketch is not solved there")));
-        }
-        let (corner_a, corner_b) = (end(a, ia), end(b, ib));
-        // What shortening a line would break, and cannot follow the corner.
-        for c in &self.wire_constraints {
-            match &c.kind {
-                WireConstraintKind::Tangent { line, arc, line_end, .. } if (line == a && *line_end == ia) || (line == b && *line_end == ib) => {
-                    return Err(bad(format!("`{line}` is already tangent to the arc `{arc}` at that end: there is no corner to round")));
-                }
-                WireConstraintKind::Equal { a: x, b: y, arcs: false } if [a, b].contains(&x.as_str()) != [a, b].contains(&y.as_str()) => {
-                    let (line, other) = if [a, b].contains(&x.as_str()) { (x, y) } else { (y, x) };
-                    return Err(bad(format!(
-                        "`{line}` is held equal in length to `{other}` by `{}`, and a fillet shortens it: remove that constraint first",
-                        c.id
-                    )));
-                }
-                _ => {}
-            }
-        }
+        let (ia, ib, corner, far_a, far_b) = (c.ia, c.ib, c.corner, c.far_a, c.far_b);
         // Where the arc leaves each line, its middle point, and the length it takes off each.
         let ([on_a, middle, on_b], setback) = constraint::corner_round(corner, far_a, far_b, r).map_err(|why| bad(no_corner(why).to_string()))?;
         for (id, far) in [(a, far_a), (b, far_b)] {
@@ -144,64 +273,8 @@ impl Sketch {
         }
         // Built on a copy, so a step that fails leaves the sketch as it was.
         let mut sk = self.clone();
-        let arc = sk.add_drawn_arc_in(&[on_a, middle, on_b], space)?;
-        for (id, index, to) in [(a, ia, on_a), (b, ib, on_b)] {
-            let Some(w) = sk.wires.iter_mut().find(|w| w.id == id) else { continue };
-            if let Some(at) = w.fit.get_mut(index) {
-                *at = to;
-            }
-            w.pts = drawn_polyline(&w.fit)?;
-        }
-        // The lines no longer meet: their joint goes.
-        sk.wire_constraints.retain(|c| !matches!(&c.kind, WireConstraintKind::Coincident { a: p, b: q } if (*p == corner_a && *q == corner_b) || (*p == corner_b && *q == corner_a)));
-        // What else held the corner holds a point kept there, on both lines.
-        let holds = |kind: &mut WireConstraintKind| own_points(kind).iter().any(|p| **p == corner_a || **p == corner_b);
-        let mut moved: Vec<String> = Vec::new();
-        for c in &mut sk.wire_constraints {
-            if holds(&mut c.kind) {
-                moved.push(c.id.clone());
-            }
-        }
-        let mut kept = None;
-        if !moved.is_empty() {
-            let point = sk.add_drawn_wire_in(&[corner], space)?;
-            let at = end(&point, 0);
-            for c in &mut sk.wire_constraints {
-                for p in own_points(&mut c.kind) {
-                    if *p == corner_a || *p == corner_b {
-                        *p = at.clone();
-                    }
-                }
-            }
-            // Both lines' ends held alike now say one thing twice: once is enough.
-            let mut twice: Vec<String> = Vec::new();
-            for (i, c) in sk.wire_constraints.iter().enumerate() {
-                let Some(earlier) = sk.wire_constraints.iter().take(i).find(|earlier| earlier.kind.same_as(&c.kind)) else { continue };
-                if !moved.contains(&c.id) {
-                    continue;
-                }
-                // Two ends fixed by coordinates of their own cannot become one point fixed
-                // once: dropping either would lose the place or the expressions it holds.
-                if let (WireConstraintKind::Fix { at: here, exprs: first, .. }, WireConstraintKind::Fix { at: there, exprs: second, .. }) =
-                    (&earlier.kind, &c.kind)
-                    && (first != second || here.dist(*there) > ACCEPT)
-                {
-                    return Err(bad(format!(
-                        "both lines' ends at the corner are fixed, each by its own coordinates (`{}` and `{}`): remove one of them first",
-                        earlier.id, c.id
-                    )));
-                }
-                twice.push(c.id.clone());
-            }
-            sk.wire_constraints.retain(|c| !twice.contains(&c.id));
-            // And what a move left naming one point twice (a distance between the two ends).
-            sk.prune_wire_constraints();
-            moved.retain(|id| sk.wire_constraints.iter().any(|c| c.id == *id));
-            for line in [a, b] {
-                sk.add_wire_constraint(WireConstraintKind::PointOnLine { p: at.clone(), line: line.to_string() })?;
-            }
-            kept = Some(point);
-        }
+        let arc = sk.add_drawn_arc_in(&[on_a, middle, on_b], c.space)?;
+        let (kept, moved) = sk.shorten_at_drawn_corner(a, b, &c, on_a, on_b, false)?;
         let tangents = vec![
             sk.add_wire_constraint(WireConstraintKind::Tangent { line: a.to_string(), arc: arc.clone(), line_end: ia, arc_end: 0 })?,
             sk.add_wire_constraint(WireConstraintKind::Tangent { line: b.to_string(), arc: arc.clone(), line_end: ib, arc_end: 2 })?,
