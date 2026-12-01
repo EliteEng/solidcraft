@@ -21,7 +21,8 @@ fn schemas_and_the_key_check_agree() {
         "units",
     ];
     assert_keys(input_schema_for::<DrawingCreateParams>(), &create);
-    let set = ["font", "language", "line_group", "name", "projection", "revision_numbering", "units", "updates", "view_letters_reuse"];
+    let set =
+        ["dimension_text_mm", "font", "language", "line_group", "name", "projection", "revision_numbering", "units", "updates", "view_letters_reuse"];
     assert_keys(input_schema_for::<DrawingSetParams>(), &set);
     assert_keys(input_schema_for::<TemplateListParams>(), &[]);
     assert_keys(input_schema_for::<TemplateApplyParams>(), &["dry_run", "template"]);

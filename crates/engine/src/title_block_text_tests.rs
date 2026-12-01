@@ -118,6 +118,8 @@ fn labels_and_values_sit_by_the_cell_text_rule() {
 #[test]
 fn text_typed_over_a_cell_replaces_its_value_and_a_field_with_none_shows_nothing() {
     let (mut s, sheet) = drawing();
+    // A sheet that documents the design is numbered by its name: this one documents nothing.
+    s.execute("drawing.sheet.set", &json!({"sheet": "Sheet 1", "documents": null})).unwrap();
     let number = placed(&s, "identification_number").value_box;
     // The runs in the cell's value box: its value.
     let shown = |s: &Session| -> Vec<(String, Vec2)> {

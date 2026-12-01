@@ -86,7 +86,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         .output(output_schema_for::<TableResult>)
         .params(
             "table: its id; set: {sheet?, list?: {component?, levels?, group_by?, group_children?, show_purchased_contents?, mass?: \
-             {unit: g|kg|lb, decimals}}, columns?, heading?: top|bottom, row_height_mm?, cap_mm?, filter?, overrides?, place?: \
+             {unit: g|kg|lb, decimals}}, columns?, heading?: top|bottom, row_height_mm?, cap_mm?, outline_line_mm?, cell_line_mm?, filter?, overrides?, place?: \
              {anchor: {corner, offset_mm?}} or {at: [x, y]}}, columns, filter ({only?, ballooned?: sheet|drawing: only the rows \
              a balloon there reads, text?}) and overrides as a drawing saves them → as \
              drawing.table.add. One undo step, none when nothing changes.",
@@ -281,6 +281,8 @@ fn apply(s: &Session, d: &Drawing, table: &mut SheetTable, set: TableSet, cmd: &
             ("heading", set.heading),
             ("row_height_mm", set.row_height_mm),
             ("cap_mm", set.cap_mm),
+            ("outline_line_mm", set.outline_line_mm),
+            ("cell_line_mm", set.cell_line_mm),
             ("filter", set.filter),
             ("overrides", set.overrides),
         ],

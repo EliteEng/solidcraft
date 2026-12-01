@@ -1260,9 +1260,9 @@ fn draw_dimensions(
         Ok(Some(resolved)) => {
             // On a view that draws none of the model's edges, it has no place to draw.
             let placed = !d.view(record.view).is_some_and(|view| crate::drawing_view::no_model_edges(view).is_some());
-            let paper = frame(record.view)
-                .filter(|_| placed)
-                .and_then(|(frame, lines)| crate::drawing_dimension_paper::paper_group(record, resolved, &frame, lines, &lettering));
+            let paper = frame(record.view).filter(|_| placed).and_then(|(frame, lines)| {
+                crate::drawing_dimension_paper::paper_group(record, resolved, &frame, lines, &lettering, d.dimension_text_mm())
+            });
             let drawn = |group, fonts, why, pending, layout| DrawnDimension {
                 dimension: record.id,
                 view: record.view,
@@ -1421,7 +1421,8 @@ fn drawn_balloons(
         let (Some(resolved), Some((frame, group))) = (resolved, frame(view)) else { return DrawnDimension { row: Some(row), ..base } };
         let tip = resolved.point.map(|p| frame.to_paper(p));
         // Centred on the view, as its frame is: the scene moves it to the view's centre.
-        let paper = crate::drawing_balloon_paper::balloon_group(balloon, row.item(), tip, LineKind::Thin.width_mm(group), lettering);
+        let paper =
+            crate::drawing_balloon_paper::balloon_group(balloon, row.item(), tip, LineKind::Thin.width_mm(group), lettering, d.dimension_text_mm());
         let why = base.why.clone().or(paper.why);
         DrawnDimension { row: Some(row), group: Some(Arc::new(paper.group)), fonts: paper.fonts, why, pending: paper.pending, ..base }
     };

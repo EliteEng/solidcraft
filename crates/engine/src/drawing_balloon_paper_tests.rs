@@ -4,6 +4,7 @@ use solidcraft_geom::paper::annotate::Terminator;
 use solidcraft_geom::paper::text::TextRun;
 
 use super::*;
+use crate::drawing_dimension_paper::TEXT_MM;
 
 const LINE_MM: f64 = 0.25;
 
@@ -20,7 +21,7 @@ fn balloon(at: [f64; 2]) -> Balloon {
 
 /// `balloon` showing `item`, in the built-in font, in English.
 fn drawn(balloon: &Balloon, item: Option<&str>, tip: Option<Vec2>) -> OnPaper {
-    balloon_group(balloon, item, tip, LINE_MM, &PaperFonts::new("", "en", true))
+    balloon_group(balloon, item, tip, LINE_MM, &PaperFonts::new("", "en", true), TEXT_MM)
 }
 
 fn arrow_mm() -> f64 {

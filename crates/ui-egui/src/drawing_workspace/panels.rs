@@ -1001,6 +1001,7 @@ pub(super) fn sheet_settings(app: &mut SolveApp, ui: &mut egui::Ui) {
         ui_kit::settings_form(ui, t.form_label_width + t.space_24, |ui| {
             sheet_notice(app, ui, &drawing, sheet);
             sheet_fields(app, ui, sheet);
+            drawing_style_fields(app, ui, &drawing, sheet);
 
             next_sheet_section(ui, "ui.drawing_panel.screen");
             ui_kit::row(ui, tr("ui.sheet_page.colour"), |ui| crate::drawing_sheet_page::colour_choice(app, ui));
@@ -1009,6 +1010,134 @@ pub(super) fn sheet_settings(app: &mut SolveApp, ui: &mut egui::Ui) {
         ui.separator();
         settings_note(ui, "ui.drawing_settings.immediate");
     });
+}
+
+/// The drawing's line widths and dimension text height, and whether the sheet's title block reads
+/// the design: each applied at once, one undo step.
+fn drawing_style_fields(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing, sheet: &Sheet) {
+    use solidcraft_engine::geom::paper::line::{LineGroup, LineKind};
+    next_sheet_section(ui, "ui.drawing_panel.drawing");
+    let caption = |group: LineGroup| format!("{} / {} mm", LineKind::Visible.width_mm(group), LineKind::Thin.width_mm(group));
+    let mut chosen = None;
+    let label = tr("ui.drawing_panel.line_widths");
+    let picker = ui_kit::row(ui, label, |ui| {
+        ui_kit::dropdown_menu(ui, "drawing_line_widths", &caption(drawing.line_group), |ui| {
+            for name in LineGroup::NAMES {
+                let Ok(group) = serde_json::from_value::<LineGroup>(json!(name)) else { continue };
+                let text = caption(group);
+                let option = ui_kit::list_picker(ui, &text, &text, drawing.line_group == group);
+                crate::scenario::publish_target(&format!("drawing:settings:line_widths:{name}"), option.rect);
+                if option.clicked() {
+                    chosen = Some(name);
+                    ui.close();
+                }
+            }
+        })
+    });
+    crate::scenario::publish_target("drawing:settings:line_widths", picker.rect);
+    ui_kit::below_row_control(ui, label, ui.available_width(), |ui| settings_note(ui, "ui.drawing_panel.line_widths_help"));
+    if let Some(name) = chosen
+        && let Err(error) = app.run("drawing.set", json!({"line_group": name}))
+    {
+        app.set_status(error, true);
+    }
+
+    let context = ui.ctx().clone();
+    let text_id = ui.make_persistent_id(("drawing_dimension_text", app.session.uid, drawing.id));
+    let shown = || format!("{} mm", drawing.dimension_text_mm());
+    let mut text = context.data(|data| data.get_temp::<String>(text_id)).unwrap_or_else(shown);
+    let (enter, response) = ui_kit::row(ui, tr("ui.drawing_panel.dimension_text"), |ui| ui_kit::text_field_reserving(ui, &mut text, "", 0.0));
+    crate::scenario::publish_target("drawing:settings:dimension_text", response.rect);
+    if enter || response.lost_focus() {
+        let mm = text.trim().trim_end_matches("mm").trim().parse::<f64>().ok();
+        match mm {
+            Some(mm) if mm != drawing.dimension_text_mm() => {
+                if let Err(error) = app.run("drawing.set", json!({"dimension_text_mm": mm})) {
+                    app.set_status(error, true);
+                }
+            }
+            Some(_) => {}
+            None => app.set_status(tr("ui.drawing_panel.dimension_text_bad").to_owned(), true),
+        }
+        context.data_mut(|data| data.remove::<String>(text_id));
+    } else if response.changed() {
+        context.data_mut(|data| data.insert_temp(text_id, text));
+    }
+
+    table_style_fields(app, ui, drawing, sheet);
+
+    let design = drawing.own_source().or_else(|| drawing.sources.first().map(|source| source.id));
+    let mut reads = sheet.documents.is_some();
+    let check = ui_kit::checkbox(ui, tr("ui.drawing_panel.title_reads_design"), &mut reads);
+    crate::scenario::publish_target("drawing:settings:title_reads_design", check.rect);
+    let toggled = check.changed();
+    ui_kit::below_row_control(ui, "", ui.available_width(), |ui| settings_note(ui, "ui.drawing_panel.title_reads_design_help"));
+    if toggled {
+        let documents = match (reads, design) {
+            (true, Some(source)) => json!({"source": ids::encode(source), "component": 0}),
+            _ => Value::Null,
+        };
+        change_sheet(app, sheet.id, "documents", documents);
+    }
+}
+
+/// The line widths a sheet's tables may be drawn in, outline and cells, in paper mm.
+const TABLE_LINES: [(f64, f64); 4] = [(0.35, 0.18), (0.5, 0.25), (0.7, 0.35), (1.0, 0.5)];
+
+/// The text height and line widths of the tables on `sheet`, as the first one has them: a change
+/// goes to every table there (`drawing.table.edit`), a row twice as high as its text.
+fn table_style_fields(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing, sheet: &Sheet) {
+    let tables: Vec<u64> = drawing.tables.iter().filter(|table| table.sheet == sheet.id).map(|table| table.id).collect();
+    let Some(first) = tables.first().and_then(|id| drawing.tables.iter().find(|table| table.id == *id)) else { return };
+    let (cap, outline, cells) = (first.table.cap_mm, first.table.outline_line_mm, first.table.cell_line_mm);
+    let mut edits: Vec<Value> = Vec::new();
+
+    let context = ui.ctx().clone();
+    let text_id = ui.make_persistent_id(("drawing_table_text", app.session.uid, sheet.id));
+    let mut text = context.data(|data| data.get_temp::<String>(text_id)).unwrap_or_else(|| format!("{cap} mm"));
+    let (enter, response) = ui_kit::row(ui, tr("ui.drawing_panel.table_text"), |ui| ui_kit::text_field_reserving(ui, &mut text, "", 0.0));
+    crate::scenario::publish_target("drawing:settings:table_text", response.rect);
+    if enter || response.lost_focus() {
+        match text.trim().trim_end_matches("mm").trim().parse::<f64>() {
+            Ok(mm) if mm > 0.0 && mm <= 50.0 => {
+                if mm != cap {
+                    edits.push(json!({"cap_mm": mm, "row_height_mm": mm * 2.0}));
+                }
+            }
+            _ => app.set_status(tr("ui.drawing_panel.dimension_text_bad").to_owned(), true),
+        }
+        context.data_mut(|data| data.remove::<String>(text_id));
+    } else if response.changed() {
+        context.data_mut(|data| data.insert_temp(text_id, text));
+    }
+
+    let caption = |(outline, cells): (f64, f64)| format!("{outline} / {cells} mm");
+    let mut chosen = None;
+    let picker = ui_kit::row(ui, tr("ui.drawing_panel.table_lines"), |ui| {
+        ui_kit::dropdown_menu(ui, "drawing_table_lines", &caption((outline, cells)), |ui| {
+            for (index, pair) in TABLE_LINES.into_iter().enumerate() {
+                let text = caption(pair);
+                let option = ui_kit::list_picker(ui, &text, &text, pair == (outline, cells));
+                crate::scenario::publish_target(&format!("drawing:settings:table_lines:{index}"), option.rect);
+                if option.clicked() {
+                    chosen = Some(pair);
+                    ui.close();
+                }
+            }
+        })
+    });
+    crate::scenario::publish_target("drawing:settings:table_lines", picker.rect);
+    if let Some((outline, cells)) = chosen {
+        edits.push(json!({"outline_line_mm": outline, "cell_line_mm": cells}));
+    }
+    for set in edits {
+        for table in &tables {
+            if let Err(error) = app.run("drawing.table.edit", json!({"table": ids::encode(*table), "set": set})) {
+                app.set_status(error, true);
+                return;
+            }
+        }
+    }
 }
 
 fn next_sheet_section(ui: &mut egui::Ui, key: &'static str) {

@@ -2305,6 +2305,8 @@ fn same_box(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> bool {
 #[test]
 fn the_plates_sheet_draws_what_the_model_has_and_the_same_after_undo() {
     let (mut s, view, five) = plate_with_five();
+    // Saved, a design takes its file's name, which the title block shows.
+    s.doc_mut().name = "w23a-sheet".into();
     let id = s.drawing("test").unwrap().id;
     let svg = |s: &mut Session| run(s, "drawing.export", json!({"sheet": "Sheet 1"}))["svg"].as_str().unwrap().to_string();
     let view_lines =
@@ -3424,4 +3426,31 @@ fn a_cylinders_drag_on_undrawn_or_invalid_section_is_refused() {
         assert!(e.contains("its view isn't drawn"), "{p}: {e}");
     }
     assert_eq!((s.drawing("test").unwrap().to_json().unwrap(), s.undo.len()), (before, steps));
+}
+
+/// A drawing's dimension text height: 3.5 mm until it chooses another, from 1 to 20 mm. At 2.5
+/// mm a dimension's text box is 2.5 / 3.5 of its height at 3.5; null brings back 3.5; a height out
+/// of range is refused and changes nothing.
+#[test]
+fn a_drawing_chooses_its_dimension_text_height() {
+    let (mut s, _, five) = plate_with_five();
+    let dimension = five[0]["dimension"].clone();
+    let height = |s: &mut Session| {
+        let reply = run(s, INSPECT, json!({"dimension": dimension}));
+        let corners = &layout_boxes(&reply)[0];
+        corners[0].dist(corners[3])
+    };
+    let at_default = height(&mut s);
+    assert_eq!(run(&mut s, "drawing.inspect", json!({}))["dimension_text_mm"], json!(3.5));
+    run(&mut s, "drawing.set", json!({"dimension_text_mm": 2.5}));
+    assert_eq!(s.drawing("test").unwrap().dimension_text_mm, Some(2.5));
+    let smaller = height(&mut s);
+    assert!((smaller / at_default - 2.5 / 3.5).abs() < 1e-6, "{smaller} against {at_default}");
+    for wrong in [json!(0.5), json!(25), json!(-1)] {
+        assert!(s.execute("drawing.set", &json!({"dimension_text_mm": wrong})).is_err(), "{wrong}");
+    }
+    assert_eq!(s.drawing("test").unwrap().dimension_text_mm, Some(2.5));
+    run(&mut s, "drawing.set", json!({"dimension_text_mm": null}));
+    assert_eq!(s.drawing("test").unwrap().dimension_text_mm, None);
+    assert!((height(&mut s) - at_default).abs() < 1e-9);
 }

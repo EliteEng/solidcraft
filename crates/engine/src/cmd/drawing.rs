@@ -105,7 +105,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         .icon("settings")
         .doc_only()
         .contract(&SET_CONTRACT)
-        .params("name?, language?: a BCP 47 tag, units?: \"follow_model\" or one length unit such as \"mm\", projection?: first or third (angle), which every projected view follows, updates?: automatic, or deferred: its views follow a changed model only on drawing.update, font?: the font family its text is set in, by name, never a file (\"\": the built-in font). line_group?: the ISO 128 line group its lines are drawn in, by its wide line: 0.25, 0.35, 0.5, 0.7, 1, 1.4 or 2; a sheet or a view may choose another. revision_numbering?: {start: 0 or 1}, the number new revisions count from: rows already there stay as typed. view_letters_reuse?: whether a deleted view's letter is given again (true, the default) or never (false). One undo step."),
+        .params("name?, language?: a BCP 47 tag, units?: \"follow_model\" or one length unit such as \"mm\", projection?: first or third (angle), which every projected view follows, updates?: automatic, or deferred: its views follow a changed model only on drawing.update, font?: the font family its text is set in, by name, never a file (\"\": the built-in font). line_group?: the ISO 128 line group its lines are drawn in, by its wide line: 0.25, 0.35, 0.5, 0.7, 1, 1.4 or 2; a sheet or a view may choose another. revision_numbering?: {start: 0 or 1}, the number new revisions count from: rows already there stay as typed. view_letters_reuse?: whether a deleted view's letter is given again (true, the default) or never (false). dimension_text_mm?: the cap height of its dimensions' and balloons' text in paper mm, 1 to 20, or null for 3.5. One undo step."),
     CommandSpec::new("drawing.properties", "Drawing Properties", properties).in_drawing().icon("settings").noundo().doc_only().params(
         "→ metadata: the drawing's properties as saved (other tools' keys too); properties: project, part_number, revision, author, organization, description, material, finish and license, each its text or null. The design properties' rules (document.metadata).",
     ),
@@ -214,6 +214,13 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
     for table in d.tables.iter_mut() {
         if table.kind.lists().is_some() {
             Arc::make_mut(table).kind.bind(drawing::SheetComponent { source, component: 0 });
+        }
+    }
+    // Each sheet documents the design, so its title block shows the design's part number,
+    // material, mass and properties from the start.
+    for sheet in d.sheets.iter_mut() {
+        if sheet.documents.is_none() {
+            Arc::make_mut(sheet).documents = Some(drawing::SheetComponent { source, component: 0 });
         }
     }
     if let Some(units) = request.units {
@@ -572,6 +579,7 @@ fn inspect(s: &mut Session, _p: &Value) -> Result<Value> {
         "language": d.language,
         "font": d.font,
         "line_group": d.line_group,
+        "dimension_text_mm": d.dimension_text_mm(),
         "view_letters": d.view_letters,
         "font_note": solidcraft_sketch::paper_font_note(&solidcraft_sketch::font_dirs(), &d.font),
         "font_fallbacks": solidcraft_sketch::paper_fallback_notes(&solidcraft_sketch::font_dirs(), &d.font, &d.language, texts.iter().map(String::as_str)),
@@ -692,6 +700,13 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
         }
         if let Some(reuse) = request.view_letters_reuse {
             d.view_letters.reuse = reuse;
+        }
+        if let Some(mm) = request.dimension_text_mm {
+            if mm.is_some_and(|mm| !drawing::DIMENSION_TEXT_MM.contains(&mm)) {
+                let (low, high) = (drawing::DIMENSION_TEXT_MM.start(), drawing::DIMENSION_TEXT_MM.end());
+                return Err(bad(cmd, format!("`dimension_text_mm` is {low} to {high} mm, or null for 3.5 mm")));
+            }
+            d.dimension_text_mm = mm;
         }
         Ok(())
     })?;

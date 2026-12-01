@@ -15,16 +15,17 @@ use solidcraft_geom::paper::{Group, Item, ObjectKind};
 use solidcraft_geom::prelude::*;
 use solidcraft_sketch::{PaperFonts, TextStyle};
 
-use crate::drawing_dimension_paper::{ARROW, GAP_MM, Layout, OnPaper, TEXT_MM, Text, placed};
+use crate::drawing_dimension_paper::{ARROW, GAP_MM, Layout, OnPaper, Text, placed};
 
 /// A balloon's radius, or more when its number needs it.
 const RADIUS_MM: f64 = 5.0;
 
 /// `balloon` showing `item` (none when it has no row to read), at its place from its view's centre,
-/// in lines `line_mm` wide, its leader ending at `tip` when its edge was found: its group.
-pub fn balloon_group(balloon: &Balloon, item: Option<&str>, tip: Option<Vec2>, line_mm: f64, lettering: &PaperFonts) -> OnPaper {
+/// in lines `line_mm` wide and its number `cap_mm` high, its leader ending at `tip` when its edge
+/// was found: its group.
+pub fn balloon_group(balloon: &Balloon, item: Option<&str>, tip: Option<Vec2>, line_mm: f64, lettering: &PaperFonts, cap_mm: f64) -> OnPaper {
     let centre = Vec2::new(balloon.at[0], balloon.at[1]);
-    let text = Text::set(item, TEXT_MM, lettering, &TextStyle::default());
+    let text = Text::set(item, cap_mm, lettering, &TextStyle::default());
     // Round the number's corners, a gap clear of them.
     let radius = RADIUS_MM.max(text.half.len() + GAP_MM);
     let mut items = vec![Item::Stroke { path: Loop2::circle(centre, radius).segs, closed: true, width_mm: line_mm, pattern: None }];
@@ -35,7 +36,7 @@ pub fn balloon_group(balloon: &Balloon, item: Option<&str>, tip: Option<Vec2>, l
             None => why = why.or_else(|| Some("its arrow ends too near its circle to draw".to_string())),
         }
     }
-    items.extend(placed(text.runs, text.half, TEXT_MM, centre, Vec2::X));
+    items.extend(placed(text.runs, text.half, cap_mm, centre, Vec2::X));
     let group = Group { object: balloon.id, kind: ObjectKind::Balloon, items };
     OnPaper { group, fonts: text.fonts, why, pending: text.pending, layout: Layout::default() }
 }

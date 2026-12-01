@@ -2167,6 +2167,40 @@ mod tests {
         assert_eq!(inspected["place"], serde_json::json!({"at":[310.0,180.0]}));
     }
 
+    /// The sheet settings' Drawing section: Line widths sets the drawing's line group, Table lines
+    /// the lines of the sheet's tables, and unticking "Title block reads the design" stops the
+    /// sheet documenting the design (a new drawing's sheet does), ticking it again starts.
+    #[test]
+    fn the_drawing_section_sets_line_widths_tables_and_the_title_blocks_design() {
+        use solidcraft_engine::geom::paper::line::LineGroup;
+        let mut h = Harness::new();
+        h.app.home.open = false;
+        h.app.run("solid.box", serde_json::json!({"length":40,"width":20,"height":3})).unwrap();
+        enter(&mut h.app, true).unwrap();
+        h.app.run("drawing.create", serde_json::json!({})).unwrap();
+        h.app.run("drawing.revision_table", serde_json::json!({"sheet":"Sheet 1"})).unwrap();
+        assert!(start(&mut h.app, "drawing.sheet.set"));
+        h.frames(4);
+        h.step(&serde_json::json!({"click":{"handle":"drawing:settings:line_widths"}})).unwrap();
+        h.frames(3);
+        h.step(&serde_json::json!({"click":{"handle":"drawing:settings:line_widths:0.35"}})).unwrap();
+        h.frames(3);
+        assert_eq!(h.app.session.drawing("test").unwrap().line_group, LineGroup::Mm0_35, "{:?}", h.app.status);
+        h.step(&serde_json::json!({"click":{"handle":"drawing:settings:table_lines"}})).unwrap();
+        h.frames(3);
+        h.step(&serde_json::json!({"click":{"handle":"drawing:settings:table_lines:0"}})).unwrap();
+        h.frames(3);
+        let table = h.app.session.drawing("test").unwrap().tables.iter().next().unwrap().table.clone();
+        assert_eq!((table.outline_line_mm, table.cell_line_mm), (0.35, 0.18), "{:?}", h.app.status);
+        assert!(h.app.session.drawing("test").unwrap().sheets[0].documents.is_some(), "a new drawing's sheet reads the design");
+        h.step(&serde_json::json!({"click":{"handle":"drawing:settings:title_reads_design"}})).unwrap();
+        h.frames(3);
+        assert!(h.app.session.drawing("test").unwrap().sheets[0].documents.is_none(), "{:?}", h.app.status);
+        h.step(&serde_json::json!({"click":{"handle":"drawing:settings:title_reads_design"}})).unwrap();
+        h.frames(3);
+        assert!(h.app.session.drawing("test").unwrap().sheets[0].documents.is_some(), "{:?}", h.app.status);
+    }
+
     #[test]
     fn blank_sheet_starts_a_drawing_from_the_workspace() {
         let mut h = Harness::new();

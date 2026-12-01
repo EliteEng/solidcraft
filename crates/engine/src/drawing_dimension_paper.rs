@@ -119,6 +119,8 @@ struct Drawn {
     why: Option<String>,
     pending: bool,
     laid: Layout,
+    /// Its text's cap height, in paper mm.
+    cap_mm: f64,
 }
 
 impl Drawn {
@@ -139,7 +141,7 @@ impl Drawn {
         if !text.runs.is_empty() {
             self.laid.text_boxes.push(text_box(centre, dir, text.half));
         }
-        self.texts.extend(placed(text.runs, text.half, TEXT_MM, centre, dir));
+        self.texts.extend(placed(text.runs, text.half, self.cap_mm, centre, dir));
         self.fonts.extend(text.fonts);
         self.why = self.why.take().or(text.why);
         self.pending |= text.pending;
@@ -160,13 +162,20 @@ pub struct OnPaper {
 }
 
 /// `dimension`, read as `resolved`, on the view through `frame` (centred on the view), its lines in
-/// `group` and its text in the drawing's `lettering`: its group, or `None` when what it measures has no place to draw on the
+/// `group` and its text in the drawing's `lettering`, `cap_mm` high: its group, or `None` when what it measures has no place to draw on the
 /// view: it wasn't found again, or it is a single point there.
-pub fn paper_group(dimension: &Dimension, resolved: &Resolved, frame: &ViewFrame, group: LineGroup, lettering: &PaperFonts) -> Option<OnPaper> {
+pub fn paper_group(
+    dimension: &Dimension,
+    resolved: &Resolved,
+    frame: &ViewFrame,
+    group: LineGroup,
+    lettering: &PaperFonts,
+    cap_mm: f64,
+) -> Option<OnPaper> {
     let line_mm = LineKind::Thin.width_mm(group);
     let on: Vec<Vec2> = resolved.points.iter().map(|p| frame.to_paper(*p)).collect();
-    let set = |text: Option<&str>| Text::set(text, TEXT_MM, lettering, &TextStyle::default());
-    let mut drawn = Drawn::default();
+    let set = |text: Option<&str>| Text::set(text, cap_mm, lettering, &TextStyle::default());
+    let mut drawn = Drawn { cap_mm, ..Drawn::default() };
     if let DimensionKind::Ordinate { direction, .. } = &dimension.kind {
         ordinate(&on, *direction, dimension.offset_mm, resolved, &set, &mut drawn)?;
     } else {
@@ -179,7 +188,7 @@ pub fn paper_group(dimension: &Dimension, resolved: &Resolved, frame: &ViewFrame
             drawn.arrows.extend(layout.arrows);
         }
     }
-    let Drawn { mut lines, arrows, texts, fonts, why, pending, mut laid } = drawn;
+    let Drawn { mut lines, arrows, texts, fonts, why, pending, mut laid, .. } = drawn;
     laid.arrows.clone_from(&arrows);
     for (tip, dir) in &arrows {
         lines.iter_mut().for_each(|line| stop_at_base(line, *tip, *dir));
@@ -279,7 +288,7 @@ pub(crate) enum NotDragged {
 }
 
 /// The offset and text place that lay `dimension` out where `drag` puts it ([`pieces`] turned round),
-/// read as `resolved` on the view through `frame`, its text in the drawing's `lettering`: its text's
+/// read as `resolved` on the view through `frame`, its text in the drawing's `lettering`, `cap_mm` high: its text's
 /// centre at a [`Drag::Text`] point, its line through a [`Drag::Line`] one. A line drag keeps the
 /// text's place, but a radial one's text turns with its leader; an angle's offset keeps its sign.
 pub(crate) fn dragged(
@@ -287,13 +296,14 @@ pub(crate) fn dragged(
     resolved: &Resolved,
     frame: &ViewFrame,
     lettering: &PaperFonts,
+    cap_mm: f64,
     drag: Drag,
 ) -> Result<(f64, TextPlace), NotDragged> {
     let on: Vec<Vec2> = resolved.points.iter().map(|p| frame.to_paper(*p)).collect();
     let (offset, place) = (dimension.offset_mm, dimension.text);
     // The text's half size, which a linear one's lift above its line depends on.
     let half = || {
-        let text = Text::set(resolved.text.as_deref(), TEXT_MM, lettering, &TextStyle::default());
+        let text = Text::set(resolved.text.as_deref(), cap_mm, lettering, &TextStyle::default());
         if text.pending { Err(NotDragged::TextWaits) } else { Ok(text.half) }
     };
     match (&dimension.kind, on.as_slice(), drag) {

@@ -186,6 +186,10 @@ pub struct Drawing {
     /// How its views' letters are given ([`Drawing::give_letter`]). Saved only when it isn't the default.
     #[serde(default, skip_serializing_if = "ViewLetters::is_default")]
     pub view_letters: ViewLetters,
+    /// The cap height of its dimensions' and balloons' text, in paper mm
+    /// ([`Drawing::dimension_text_mm`]). Saved only when chosen: without it, 3.5 mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dimension_text_mm: Option<f64>,
     /// In order, each behind its own `Arc`, so an undo step shares every sheet it didn't change.
     pub sheets: Vec<Arc<Sheet>>,
     /// By id ([`Drawing::add_views`]), each behind its own `Arc`, as the sheets are.
@@ -234,6 +238,11 @@ pub struct Drawing {
     pub newer_file: Option<Arc<NewerDrawing>>,
 }
 
+/// The cap height of a drawing's dimension and balloon text until it chooses one, in paper mm.
+pub const DEFAULT_DIMENSION_TEXT_MM: f64 = 3.5;
+/// The cap heights a drawing may choose for its dimension and balloon text, in paper mm.
+pub const DIMENSION_TEXT_MM: std::ops::RangeInclusive<f64> = 1.0..=20.0;
+
 /// The fields a drawing's record has: anything else in a file is a newer build's.
 const RECORD_FIELDS: &[&str] = &[
     "format",
@@ -249,6 +258,7 @@ const RECORD_FIELDS: &[&str] = &[
     "font",
     "line_group",
     "view_letters",
+    "dimension_text_mm",
     "sheets",
     "views",
     "dimensions",
@@ -485,6 +495,7 @@ impl Drawing {
             font: String::new(),
             line_group: LineGroup::DEFAULT,
             view_letters: ViewLetters::default(),
+            dimension_text_mm: None,
             sheets: vec![Arc::new(first)],
             views: Vec::new(),
             dimensions: Vec::new(),
@@ -758,6 +769,12 @@ impl Drawing {
 
     /// The record's rules (the module's notes): what reading a drawing checks, and what every edit
     /// keeps.
+    /// The cap height of its dimensions' and balloons' text, in paper mm: the one it chose, else
+    /// [`DEFAULT_DIMENSION_TEXT_MM`].
+    pub fn dimension_text_mm(&self) -> f64 {
+        self.dimension_text_mm.unwrap_or(DEFAULT_DIMENSION_TEXT_MM)
+    }
+
     pub fn validate(&self) -> Result<()> {
         self.validate_structure()?;
         sketch::check_drawing(self)
@@ -774,6 +791,11 @@ impl Drawing {
             format!("the language is not a BCP 47 tag of 2 to {MAX_LANGUAGE_CHARS} characters (such as `en` or `en-GB`)")
         })?;
         solidcraft_sketch::check_family(&self.font).map_err(|e| DocError::Invalid(format!("the drawing's font: {e}")))?;
+        if let Some(mm) = self.dimension_text_mm {
+            require(DIMENSION_TEXT_MM.contains(&mm), || {
+                format!("the dimension text height is {} to {} mm", DIMENSION_TEXT_MM.start(), DIMENSION_TEXT_MM.end())
+            })?;
+        }
         if let Units::Fixed { unit } = &self.units {
             require(is_length_unit(unit), || "the drawing's unit is not a length unit (such as `mm` or `in`)".into())?;
         }

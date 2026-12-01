@@ -95,6 +95,14 @@ pub struct TableSet {
     #[serde(default, deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "f64")]
     pub cap_mm: Option<Value>,
+    /// The width of its outline, in paper mm.
+    #[serde(default, deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "f64")]
+    pub outline_line_mm: Option<Value>,
+    /// The width of the lines between its cells, in paper mm.
+    #[serde(default, deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "f64")]
+    pub cell_line_mm: Option<Value>,
     #[serde(default, deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
     pub filter: Option<Value>,
     #[serde(default, deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]

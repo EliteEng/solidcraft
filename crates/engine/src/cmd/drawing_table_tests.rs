@@ -717,3 +717,23 @@ fn a_view_that_cant_be_numbered_still_places_its_list() {
     assert!(s.doc.assembly.item_numbers.is_empty());
     assert_eq!(s.drawing("test").unwrap().tables.len(), 1);
 }
+
+/// A table's outline and cell lines take the widths `drawing.table.edit` gives them, and widths
+/// out of range are refused.
+#[test]
+fn a_tables_line_widths_can_be_edited() {
+    let mut s = Session::default();
+    s.execute("solid.box", &json!({"length": 10, "width": 10, "height": 10})).unwrap();
+    s.execute("drawing.create", &json!({})).unwrap();
+    let sheet = ids::encode(s.drawing("test").unwrap().sheets[0].id);
+    let table = run(&mut s, "drawing.revision_table", json!({"sheet": sheet}))["table"].clone();
+    run(
+        &mut s,
+        "drawing.table.edit",
+        json!({"table": table, "set": {"outline_line_mm": 0.35, "cell_line_mm": 0.18, "cap_mm": 2.5, "row_height_mm": 5}}),
+    );
+    let saved = s.drawing("test").unwrap().tables.iter().next().unwrap().table.clone();
+    assert_eq!((saved.outline_line_mm, saved.cell_line_mm, saved.cap_mm, saved.row_height_mm), (0.35, 0.18, 2.5, 5.0));
+    assert!(s.execute("drawing.table.edit", &json!({"table": table, "set": {"outline_line_mm": 0}})).is_err());
+    assert!(s.execute("drawing.table.edit", &json!({"table": table, "set": {"cell_line_mm": 11}})).is_err());
+}

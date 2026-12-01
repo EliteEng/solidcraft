@@ -6557,6 +6557,10 @@ fn sheet_sketch_provider_caches_named_source_failures_and_recovers_without_globa
     assert_eq!(settled(&mut s, sheet).sketches[0].status, SketchStatus::Drawn);
     let mut no_source = (**s.drawing("test").unwrap()).clone();
     let sources = std::mem::take(&mut no_source.sources);
+    // Its sheets documented the design it no longer names.
+    for sheet in &mut no_source.sheets {
+        Arc::make_mut(sheet).documents = None;
+    }
     no_source.validate().unwrap();
     s.doc_mut().put_drawing(Arc::new(no_source));
     let failed = settled(&mut s, sheet);

@@ -103,6 +103,10 @@ pub struct DrawingSetParams {
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "bool")]
     pub view_letters_reuse: Option<bool>,
+    /// The cap height of its dimensions' and balloons' text in paper mm, 1 to 20; null: 3.5 mm.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<f64>")]
+    pub dimension_text_mm: Option<Option<f64>>,
 }
 
 /// `units` as given: `follow_model`, or a length unit the drawing's rules check.

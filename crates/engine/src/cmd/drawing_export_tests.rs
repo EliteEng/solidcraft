@@ -606,6 +606,8 @@ fn milestone_plate() -> (Session, [u64; 3], Vec<(Value, Value, Value)>) {
 #[test]
 fn the_milestone_plate_exports_the_same_after_it_is_saved_and_opened() {
     let (mut s, _, dimensions) = milestone_plate();
+    // Saved, a design takes its file's name, which the title block shows.
+    s.doc_mut().name = "plate".into();
     let svg = run(&mut s, CMD, json!({"sheet": "Sheet 1"}))["svg"].clone();
     let drawing = s.drawing("test").unwrap().id;
     let mut opened = reopened(&mut s, drawing, "plate.solidcraft");
@@ -668,6 +670,9 @@ fn sized_as(sizes: [[f64; 2]; 3], expected: [[f64; 2]; 3]) -> bool {
 fn the_milestone_plate_follows_its_model_and_undo_brings_its_sheet_back() {
     let (mut s, views, _) = milestone_plate();
     let drawing = s.drawing("test").unwrap().id;
+    // Saved, a design takes its file's name, which the title block shows: each case is saved as
+    // `plate`, in a folder of its own, so the name stays.
+    s.doc_mut().name = "plate".into();
     let sheet = |s: &mut Session| run(s, CMD, json!({"sheet": "Sheet 1"}))["svg"].clone();
     let before = sheet(&mut s);
     let (wide, plate) = (WIDE_VIEWS, PLATE_VIEWS);
@@ -686,7 +691,7 @@ fn the_milestone_plate_follows_its_model_and_undo_brings_its_sheet_back() {
         // The sheet the edit gives, and the same from the file.
         let after = sheet(&mut s);
         assert_ne!(after, before, "case {case}");
-        let mut opened = reopened(&mut s, drawing, &format!("case-{case}.solidcraft"));
+        let mut opened = reopened(&mut s, drawing, "plate.solidcraft");
         assert_eq!(sheet(&mut opened), after, "case {case}: opened again");
         in_the_model(&mut s, "edit.undo", json!({}));
         assert_eq!(sheet(&mut s), before, "case {case}: undone");
@@ -744,6 +749,9 @@ fn the_milestone_plate_runs_the_m2_checkpoint_by_commands_alone() {
     let texts = |given: [Option<&str>; 3]| given.map(|t| t.map(str::to_string)).to_vec();
     let plate = texts([Some("100.00"), Some("80.00"), Some("Ø10.00")]);
     let wide = texts([Some("100.00"), Some("100.00"), Some("Ø10.00")]);
+    // A title block's fields read the model at once, held or not (its mass, say): the checkpoint
+    // is about the views, so the sheet documents nothing here.
+    run(&mut s, "drawing.sheet.set", json!({"sheet": "Sheet 1", "documents": null}));
 
     // Made, then deferred and updated: the same files.
     assert_eq!(read_and_shown(&mut s, &dimensions), (plate.clone(), plate.clone()));

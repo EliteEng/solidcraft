@@ -52,12 +52,14 @@ fn a_new_sheet_takes_the_paper_of_the_sheet_it_follows() {
     run(&mut s, "drawing.sheet.add", json!({"after": first, "name": "Second"}));
     assert_eq!(names(&s), ["Sheet 1", "Second", "Sheet 2"]);
     assert!(refused(&mut s, "drawing.sheet.add", json!({"after": "Nowhere"})).contains("no sheet `Nowhere`"));
-    // A new sheet documents nothing and leaves nothing out unless told, whatever the one it follows does.
-    let source = ids::encode(s.drawing("test").unwrap().sources[0].id);
-    run(&mut s, "drawing.sheet.set", json!({"sheet": "Sheet 2", "documents": {"source": source}, "excluded": {"count": true}}));
+    // A new sheet documents the design and leaves nothing out unless told, whatever the one it follows does.
+    let source_id = s.drawing("test").unwrap().sources[0].id;
+    let source = ids::encode(source_id);
+    run(&mut s, "drawing.sheet.set", json!({"sheet": "Sheet 2", "documents": null, "excluded": {"count": true}}));
     run(&mut s, "drawing.sheet.add", json!({"after": "Sheet 2"}));
     let added = sheets(&s).last().cloned().unwrap();
-    assert_eq!((added.documents, added.excluded.count, added.excluded.print), (None, false, false));
+    let design = Some(solidcraft_doc::drawing::SheetComponent { source: source_id, component: 0 });
+    assert_eq!((added.documents, added.excluded.count, added.excluded.print), (design, false, false));
     let told = json!({"documents": {"source": source, "component": 0}, "excluded": {"print": true}});
     let id = run(&mut s, "drawing.sheet.add", told)["sheet"].clone();
     let added = sheets(&s).into_iter().find(|sheet| json!(ids::encode(sheet.id)) == id).unwrap();
@@ -367,6 +369,24 @@ fn the_title_block_has_the_iso_7200_cells() {
     }
 }
 
+/// A new drawing's sheet documents the design, so its title block shows the Design Properties at
+/// once: the part number as the drawing's number, and the design's name and material, with no
+/// `drawing.sheet.set` first. A sheet added later documents it too.
+#[test]
+fn a_new_drawings_title_block_shows_the_design_properties() {
+    let mut s = Session::default();
+    run(&mut s, "solid.box", json!({"length": 100, "width": 50, "height": 10, "body_name": "Plate"}));
+    run(&mut s, "document.metadata.set", json!({"values": {"part_number": "1766-02-0011", "material": "AS/NZS 3678 Gr 250"}}));
+    run(&mut s, "drawing.create", json!({}));
+    let shown = cells(&mut s);
+    assert_eq!(shown["identification_number"].0, "1766-02-0011", "{shown:?}");
+    assert_eq!(shown["material"].0, "AS/NZS 3678 Gr 250", "{shown:?}");
+    let source = s.drawing("test").unwrap().sources[0].id;
+    let design = Some(solidcraft_doc::drawing::SheetComponent { source, component: 0 });
+    run(&mut s, "drawing.sheet.add", json!({}));
+    assert!(sheets(&s).iter().all(|sheet| sheet.documents == design), "{:?}", sheets(&s).iter().map(|s| s.documents).collect::<Vec<_>>());
+}
+
 /// The built-in block's cells read the model: the sheet's component, a steel block 100 x 50 x 10
 /// (50,000 mm³ at 7.85 g/cm³: 392.5 g), holding a steel gauge of 10 mm (7.85 g) that counts until
 /// it is a reference. A property taken away shows nothing. An override shows its text and the value
@@ -394,8 +414,8 @@ fn a_title_blocks_cells_read_the_model() {
     };
     let read = ["title", "identification_number", "material", "finish", "mass", "sheet", "general_tolerances", "legal_owner"];
     // The design places components, so its general tolerances are the assembly's note; with no number
-    // of its own, the drawing is numbered by the component's name.
-    let expected = ["Block", "Block", "Steel", "Zinc plated", "0.40 kg", "1/1", solidcraft_doc::drawing::template::ASSEMBLY_NOTE, ""];
+    // of its own, the drawing is numbered by the component's part number.
+    let expected = ["Block", "BLK-1", "Steel", "Zinc plated", "0.40 kg", "1/1", solidcraft_doc::drawing::template::ASSEMBLY_NOTE, ""];
     assert_eq!(shown(&mut s, &read), expected);
     in_the_model(&mut s, "component.metadata.set", json!({"component": "Gauge", "bom_type": "reference"}));
     in_the_model(&mut s, "component.metadata.set", json!({"component": "Block", "properties": {"finish": null}}));
