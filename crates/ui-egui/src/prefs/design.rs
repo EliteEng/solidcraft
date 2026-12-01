@@ -136,22 +136,6 @@ pub(super) fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
         });
         ui_kit::settings_section(ui, "drawings", app.tr("prefs.drawings"), |ui| {
             ui_kit::settings_form(ui, t.space_24 * 7.0 + t.space_2, |ui| {
-                // Who draws: new drawings take the name and organisation, new revision rows the name.
-                ui_kit::settings_row_help(ui, app.tr("prefs.author_name"), app.tr("prefs.author_name_tip"), |ui| {
-                    ui_kit::text_field(ui, &mut app.preferences.author_name, "");
-                    clip(&mut app.preferences.author_name);
-                });
-                let policy = app.policy.organization().map(str::to_owned);
-                ui_kit::settings_row_help(ui, app.tr("prefs.author_organization"), app.tr("prefs.author_organization_tip"), |ui| {
-                    crate::policy::row(ui, policy.is_some(), |ui| {
-                        let mut shown = policy.clone().unwrap_or_else(|| app.preferences.author_organization.clone());
-                        ui_kit::text_field(ui, &mut shown, "");
-                        clip(&mut shown);
-                        if policy.is_none() {
-                            app.preferences.author_organization = shown;
-                        }
-                    });
-                });
                 ui_kit::row(ui, app.tr("ui.projection_of_new_drawings"), |ui| {
                     let projections = [Projection::First, Projection::Third];
                     let labels = [app.tr("ui.first_angle"), app.tr("ui.third_angle")];
@@ -216,6 +200,22 @@ pub(super) fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
                         *(if assembly { &mut p.assembly_drawing_template } else { &mut p.part_drawing_template }) = path;
                     });
                 }
+                // Who draws: new drawings take the name and organisation, new revision rows the name.
+                ui_kit::settings_row_help(ui, app.tr("prefs.author_name"), app.tr("prefs.author_name_tip"), |ui| {
+                    ui_kit::text_field(ui, &mut app.preferences.author_name, "");
+                    clip(&mut app.preferences.author_name);
+                });
+                let policy = app.policy.organization().map(str::to_owned);
+                ui_kit::settings_row_help(ui, app.tr("prefs.author_organization"), app.tr("prefs.author_organization_tip"), |ui| {
+                    crate::policy::row(ui, policy.is_some(), |ui| {
+                        let mut shown = policy.clone().unwrap_or_else(|| app.preferences.author_organization.clone());
+                        ui_kit::text_field(ui, &mut shown, "");
+                        clip(&mut shown);
+                        if policy.is_none() {
+                            app.preferences.author_organization = shown;
+                        }
+                    });
+                });
                 let label = app.tr("ui.sheet_page.colour").to_owned();
                 ui_kit::row(ui, &label, |ui| crate::drawing_sheet_page::colour_choice(app, ui));
                 let label = app.tr("ui.drawing_sheets.visibility").to_string();
