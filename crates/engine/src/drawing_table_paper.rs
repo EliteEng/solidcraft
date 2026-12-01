@@ -22,8 +22,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use solidcore_record::Vec2;
 use solidcraft_doc::bom::{self, Tree};
-use solidcraft_doc::drawing::balloon::balloons_by_row;
 use solidcraft_doc::display_units::length_number;
+use solidcraft_doc::drawing::balloon::balloons_by_row;
 use solidcraft_doc::drawing::table::{Corner, CutList, Kind, Place, SheetTable};
 use solidcraft_doc::drawing::{Drawing, Sheet};
 use solidcraft_geom::Aabb2;

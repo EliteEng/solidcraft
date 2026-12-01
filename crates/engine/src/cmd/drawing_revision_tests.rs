@@ -435,7 +435,11 @@ fn the_person_using_the_install_signs_new_drawings_and_revision_rows() {
     s.execute("solid.box", &json!({"length": 40, "width": 30, "height": 10})).unwrap();
     s.execute("drawing.create", &json!({})).unwrap();
     let properties = s.execute("drawing.properties", &json!({})).unwrap();
-    assert_eq!((&properties["properties"]["author"], &properties["properties"]["organization"]), (&json!("Sam Rivera"), &json!("Rivera Steel")), "{properties}");
+    assert_eq!(
+        (&properties["properties"]["author"], &properties["properties"]["organization"]),
+        (&json!("Sam Rivera"), &json!("Rivera Steel")),
+        "{properties}"
+    );
     add(&mut s, json!({"description": "First issue"}));
     add(&mut s, json!({"description": "Checked", "designer": "Alex"}));
     let rows = listed(&mut s)["rows"].clone();

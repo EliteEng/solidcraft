@@ -563,7 +563,12 @@ pub const SECTIONS: &[Section] = &[
         promoted: 3,
         ids: &["drawing.parts_list", "drawing.balloon", "drawing.balloon.auto", "assembly.bom", "drawing.parts_list.renumber"],
     },
-    Section { tab: "DRAWING PARTS", panel: "TABLES", promoted: 3, ids: &["drawing.cut_list", "drawing.revision_table", "drawing.table.edit.planned"] },
+    Section {
+        tab: "DRAWING PARTS",
+        panel: "TABLES",
+        promoted: 3,
+        ids: &["drawing.cut_list", "drawing.revision_table", "drawing.table.edit.planned"],
+    },
     Section {
         tab: "DRAWING REVIEW",
         panel: "CHANGES",
@@ -1979,7 +1984,10 @@ mod tests {
         assert_eq!(panels("DRAWING PARTS"), ["ASSEMBLY", "TABLES"]);
         assert_eq!(panels("DRAWING REVIEW"), ["CHANGES", "REVISION", "OUTPUT"]);
         let (tables, _) = layout("DRAWING PARTS", "TABLES", &specs).unwrap();
-        assert_eq!(tables.iter().map(|command| command.id).collect::<Vec<_>>(), ["drawing.cut_list", "drawing.revision_table", "drawing.table.edit.planned"]);
+        assert_eq!(
+            tables.iter().map(|command| command.id).collect::<Vec<_>>(),
+            ["drawing.cut_list", "drawing.revision_table", "drawing.table.edit.planned"]
+        );
         // Cut List and Revision Table work; Edit Table is still to come.
         assert!(tables.iter().skip(2).all(|command| command.planned.is_some() && !command.info(&h.app.session).enabled));
         assert!(tables.iter().take(2).all(|command| command.planned.is_none()));

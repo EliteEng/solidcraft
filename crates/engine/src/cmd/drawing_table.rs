@@ -25,8 +25,8 @@ use crate::drawing_scene::sheet_id;
 use crate::drawing_table_paper::{Unplaced, drawing_space, place};
 use crate::params::bad;
 use crate::schema::drawing_table::{
-    AddParams, CutListAddParams, DeleteParams, DeleteResult, EditParams, InspectOverride, InspectParams, InspectResult, InspectRow, InspectWarning, KindParam, ListSet,
-    TableResult, TableSet,
+    AddParams, CutListAddParams, DeleteParams, DeleteResult, EditParams, InspectOverride, InspectParams, InspectResult, InspectRow, InspectWarning,
+    KindParam, ListSet, TableResult, TableSet,
 };
 use crate::schema::{TypedContract, output_schema_for};
 use crate::{EngineError, Result, Session};
@@ -249,7 +249,8 @@ fn new_list(s: &Session, d: &Drawing, sheet: u64) -> Result<PartsList> {
 /// The cut list a new table starts with: of the design the drawing is in, else the first it draws;
 /// a design `s` can read ([`Session::drawn`]).
 fn new_cut_list(s: &Session, d: &Drawing) -> Result<CutList> {
-    let source = d.own_source().or_else(|| d.sources.first().map(|source| source.id)).ok_or_else(|| bad(ADD, "the drawing draws no design to list"))?;
+    let source =
+        d.own_source().or_else(|| d.sources.first().map(|source| source.id)).ok_or_else(|| bad(ADD, "the drawing draws no design to list"))?;
     s.drawn(d, source).map_err(|why| bad(ADD, why.to_string()))?;
     Ok(CutList { of: SheetComponent { source, component: 0 }, opposite_hand: false, mass: MassFormat::default() })
 }

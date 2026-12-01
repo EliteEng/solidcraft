@@ -141,13 +141,17 @@ fn a_cut_list_lists_the_frame_members_as_cut() {
     let rows = crate::drawing_table_paper::rows_of(&s, &d, d.tables.by_id(id).unwrap()).unwrap();
     let read: Vec<(&str, &str, &str, &str, &str)> = rows
         .iter()
-        .map(|r| (r.fields["quantity"].as_str(), r.fields["description"].as_str(), r.fields["length"].as_str(), r.fields["end_1"].as_str(), r.fields["end_2"].as_str()))
+        .map(|r| {
+            (
+                r.fields["quantity"].as_str(),
+                r.fields["description"].as_str(),
+                r.fields["length"].as_str(),
+                r.fields["end_1"].as_str(),
+                r.fields["end_2"].as_str(),
+            )
+        })
         .collect();
-    assert_eq!(
-        read,
-        [("2", "Rect Tube 40x40x3", "640.0", "45.0°", "45.0°"), ("2", "Rect Tube 40x40x3", "440.0", "45.0°", "45.0°")],
-        "{rows:?}"
-    );
+    assert_eq!(read, [("2", "Rect Tube 40x40x3", "640.0", "45.0°", "45.0°"), ("2", "Rect Tube 40x40x3", "440.0", "45.0°", "45.0°")], "{rows:?}");
     assert!(rows.iter().all(|r| r.fields.contains_key("mass") && r.fields["item"].parse::<usize>().is_ok()), "{rows:?}");
     let (state, bounds) = on_sheet(&s, id);
     assert!(state.drawn && !state.failed && bounds.is_some(), "{state:?}");
