@@ -46,6 +46,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
 chrono = { workspace = true }
+# The region's date order for a revision's date (ui-text already reads the locale with it).
+sys-locale = { version = "0.3.2", features = ["js"] }
 web-time = { workspace = true }
 # gif, webp, bmp, tiff: pictures attached to an agent chat message (GIF and WebP go as they are,
 # BMP and TIFF as PNG).

@@ -65,3 +65,23 @@ fn revision_table_goes_on_the_sheet_and_esc_closes_the_window() {
     assert!(h.app.revision_dialog.is_none(), "Esc closes the window");
     assert_eq!(h.app.run("drawing.inspect", json!({})).unwrap()["revisions"]["rows"].as_array().map(Vec::len), Some(0));
 }
+
+/// A revision's date is written as the computer's region writes dates.
+#[test]
+fn a_revisions_date_follows_the_region() {
+    let date = chrono::NaiveDate::from_ymd_opt(2026, 12, 2).unwrap();
+    for (locale, want) in [
+        (Some("en-AU"), "02/12/2026"),
+        (Some("en_AU.UTF-8"), "02/12/2026"),
+        (Some("en-GB"), "02/12/2026"),
+        (Some("en-US"), "12/02/2026"),
+        (Some("de-DE"), "02.12.2026"),
+        (Some("ja-JP"), "2026/12/02"),
+        (Some("sv-SE"), "2026-12-02"),
+        (Some("zh-Hans-CN"), "2026/12/02"),
+        (Some("en"), "2026-12-02"),
+        (None, "2026-12-02"),
+    ] {
+        assert_eq!(date_for(locale, date), want, "{locale:?}");
+    }
+}

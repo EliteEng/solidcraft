@@ -24,9 +24,31 @@ impl AddRevision {
     }
 }
 
-/// Today's date on this computer, `YYYY-MM-DD`.
+/// Today's date on this computer, written as its region writes dates ([`date_for`]).
 pub fn today() -> String {
-    chrono::Local::now().format("%Y-%m-%d").to_string()
+    date_for(sys_locale::get_locale().as_deref(), chrono::Local::now().date_naive())
+}
+
+/// `date` as the region of `locale` (a BCP 47 tag such as `en-AU`, or a POSIX one such as
+/// `en_AU.UTF-8`) writes it: day first in most places (`02/12/2026`, `02.12.2026` in much of
+/// Europe), month first in the United States and a few others (`12/02/2026`), year first in East
+/// Asia (`2026/12/02`) and Sweden, Lithuania and Canada (`2026-12-02`). A locale with no region,
+/// or none at all, gives ISO 8601 (`2026-12-02`).
+pub fn date_for(locale: Option<&str>, date: chrono::NaiveDate) -> String {
+    let region = locale
+        .and_then(|tag| tag.split(['.', '@']).next())
+        .and_then(|tag| tag.split(['-', '_']).skip(1).find(|part| part.len() == 2 && part.chars().all(|c| c.is_ascii_alphabetic())))
+        .map(str::to_ascii_uppercase);
+    let format = match region.as_deref() {
+        None => "%Y-%m-%d",
+        Some("US" | "PR" | "PH" | "FM" | "MH" | "PW") => "%m/%d/%Y",
+        Some("CN" | "JP" | "KR" | "TW" | "HK" | "MO") => "%Y/%m/%d",
+        Some("SE" | "LT" | "CA") => "%Y-%m-%d",
+        Some("DE" | "AT" | "CH" | "RU" | "PL" | "CZ" | "SK" | "NO" | "FI" | "DK" | "UA" | "TR" | "RO" | "HR" | "SI" | "RS" | "BY" | "KZ" | "IS" | "EE" | "LV" | "BG") => "%d.%m.%Y",
+        Some("NL") => "%d-%m-%Y",
+        Some(_) => "%d/%m/%Y",
+    };
+    date.format(format).to_string()
 }
 
 /// Open the window, unless the open design shows no drawing.
