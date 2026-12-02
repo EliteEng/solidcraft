@@ -862,6 +862,8 @@ fn same_geometry_inputs(a: &Document, b: &Document) -> bool {
         plastic,
         cut_list: _,
         frame_profiles,
+        // Only which id the next entry takes.
+        frame_profiles_issued: _,
         parts,
         links,
         // What a file keeps of its links; a design in memory holds their bodies either way.

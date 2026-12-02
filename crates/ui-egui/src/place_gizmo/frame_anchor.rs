@@ -323,14 +323,12 @@ fn drawn_offset(sh: &Shown, anchor: usize) -> Option<[f64; 2]> {
 }
 
 /// Make the anchor at `index` the point on the line: Offset A and B emptied and a located point
-/// dropped (the anchor wins). A library profile takes it as its named point, since the dialog's
-/// Point row puts a library profile with no named point back on the profile's default point.
+/// and a named placement point dropped (the anchor wins). A library profile's origin is named
+/// outright: an origin anchor alone means the library's default point there.
 fn set_anchor(d: &mut Dialog, index: usize) {
     if let Kind::Frame(m) = &mut d.kind {
-        match ANCHORS.get(index) {
-            Some((name, _)) if m.library.is_some() => (m.anchor, m.point) = (0, Some((*name).to_string())),
-            _ => (m.anchor, m.point) = (index, None),
-        }
+        m.anchor = index;
+        m.point = (index == 0 && m.library.is_some()).then(|| "origin".to_string());
         m.offset = Default::default();
         m.locate = None;
     }

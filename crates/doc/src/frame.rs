@@ -1220,6 +1220,7 @@ pub fn check_group_options(kind: &crate::FeatureKind) -> crate::Result<()> {
         lines,
         anchor,
         locate,
+        point,
         angle,
         mirror,
         body_name,
@@ -1254,7 +1255,7 @@ pub fn check_group_options(kind: &crate::FeatureKind) -> crate::Result<()> {
     if !joined && (*flip || *fit_ends || *coped || gap.is_some()) {
         return Err(invalid("frame member groups take flip, fit_ends, coped and gap only with a corner type or corner overrides"));
     }
-    if !lines.is_empty() || !anchor.is_origin() || locate.is_some() || angle.is_some() || *mirror || body_name.is_some() {
+    if !lines.is_empty() || !anchor.is_origin() || locate.is_some() || point.is_some() || angle.is_some() || *mirror || body_name.is_some() {
         return Err(invalid("frame member groups keep lines and placement inside each group, not beside groups"));
     }
     let total = groups.iter().fold(0usize, |n, g| n.saturating_add(g.lines.len()));
@@ -1279,7 +1280,7 @@ pub fn check_group_options(kind: &crate::FeatureKind) -> crate::Result<()> {
 /// middle by half the length times the slope's tangent. No slope: `thickness` at both ends.
 /// Inputs are not checked: a caller refuses a slope or a length out of its range first; a
 /// non-finite input gives a non-finite answer, never a panic.
-fn tapered_flange_ends(inside: f64, thickness: f64, slope: f64) -> (f64, f64) {
+pub(crate) fn tapered_flange_ends(inside: f64, thickness: f64, slope: f64) -> (f64, f64) {
     let change = inside / 2.0 * slope.to_radians().tan();
     (thickness - change, thickness + change)
 }

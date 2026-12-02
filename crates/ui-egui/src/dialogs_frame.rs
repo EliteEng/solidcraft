@@ -1820,6 +1820,12 @@ pub(crate) fn save_requested(app: &mut SolveApp) {
                 m.save_name.clear();
                 m.save_category.clear();
             }
+            // The picked section goes too, or OK would still make the member from the sketch
+            // instead of the library profile it was just saved as.
+            if let Some(section) = app.dialog.as_mut().and_then(|d| d.inputs.get_mut(1)) {
+                section.items.clear();
+                section.from_face.clear();
+            }
         }
         Err(e) => app.set_status(e, true),
     }
@@ -1970,9 +1976,11 @@ fn applied_locate(app: &SolveApp, m: &Member, inputs: &[SelInput], extra: &Map<S
 /// the corners and finishing are read once over every group's lines, since a corner override can
 /// name a line of each of two groups.
 pub fn commands(app: &SolveApp, m: &Member, inputs: &[SelInput], extra: &Map<String, Value>) -> Result<Vec<(String, Value)>, String> {
-    // Offset A and B typed for the group shown are applied to its `locate` as the values are now.
+    // Offset A and B typed for the group shown are applied to its `locate` as the values are now;
+    // a named placement point hides them and takes none, so what they hold is neither read nor checked.
     let applied;
-    let m = match offset_mm(app, m)? {
+    let offsets = if m.point.is_some() { None } else { offset_mm(app, m)? };
+    let m = match offsets {
         Some(off) => {
             let at = applied_locate(app, m, inputs, extra, off)?;
             if m.locate.is_some_and(|h| same_locate(h, at)) {

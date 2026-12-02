@@ -5722,6 +5722,7 @@ fn same_but_features(a: &Document, b: &Document) -> bool {
         plastic,
         cut_list,
         frame_profiles,
+        frame_profiles_issued,
         parts,
         links,
         configs,
@@ -5777,6 +5778,7 @@ fn same_but_features(a: &Document, b: &Document) -> bool {
         && *plastic == b.plastic
         && *cut_list == b.cut_list
         && *frame_profiles == b.frame_profiles
+        && *frame_profiles_issued == b.frame_profiles_issued
         && *parts == b.parts
         && *links == b.links
         && *configs == b.configs

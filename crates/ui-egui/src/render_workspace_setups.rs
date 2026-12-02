@@ -501,6 +501,7 @@ pub(super) fn same_model_source(app: &SolveApp, document: &std::sync::Weak<solid
         plastic,
         cut_list,
         frame_profiles,
+        frame_profiles_issued,
         parts,
         links,
         linked_bodies_left_out,
