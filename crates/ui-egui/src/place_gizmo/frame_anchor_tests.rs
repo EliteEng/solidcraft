@@ -208,7 +208,7 @@ fn clicking_a_hot_point_sets_the_anchor_and_drops_locate() {
 }
 
 /// With a library profile (whose Point row shows its default point), a click on a hot point
-/// still puts that point on the line: it becomes the named point, which the Point row keeps.
+/// still puts that point on the line: it becomes the anchor, which the Point row then shows.
 #[test]
 fn clicking_a_hot_point_of_a_library_profile_names_that_point() {
     let mut h = post();
@@ -218,11 +218,11 @@ fn clicking_a_hot_point_of_a_library_profile_names_that_point() {
     h.step(&json!({"click": {"handle": "frame_anchor:top_left"}})).unwrap();
     h.settle();
     let m = member(&mut h);
-    assert_eq!((m.point.as_deref(), m.anchor), (Some("top_left"), 0), "{m:?}");
+    assert_eq!((m.point.as_deref(), m.anchor), (None, index("top_left")), "{m:?}");
     let (tl, marker) = (h.at(&json!({"handle": "frame_anchor:top_left"})).unwrap(), h.at(&json!({"handle": "frame_anchor:position"})).unwrap());
     assert!(near(tl, marker), "the top left corner is on the line now: {tl:?} {marker:?}");
     let c = crate::dialogs::apply_commands(&h.app, h.app.dialog.as_ref().unwrap()).unwrap();
-    assert_eq!((&c[0].1["library"], &c[0].1["point"]), (&json!("lp1"), &json!("top_left")), "{}", c[0].1);
+    assert_eq!((&c[0].1["library"], &c[0].1["anchor"]), (&json!("lp1"), &json!("top_left")), "{}", c[0].1);
 }
 
 /// Dragging the marker to a free point of the section puts that point on the line (`locate`, as
