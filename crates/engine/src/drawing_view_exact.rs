@@ -804,7 +804,9 @@ fn in_front(reference: &[bool], hide_model: bool, boxes: &[ViewBox], drawn: &mut
 /// A piece's `geometry` (on the view's plane) on paper, as lines and arcs, with its accuracy there.
 /// A conic that is a circular arc becomes that arc, and arcs of one circle join; another conic (a
 /// circle seen at an angle) is cut into chords within `chord` on paper, a proven bound. Anything else
-/// is chords of its polyline, sampled, as is geometry already `chorded` by [`clipped`].
+/// is chords of its polyline, sampled, as is geometry already `chorded` by [`clipped`]. Runs of lines
+/// then lose the points on their neighbours' line, and a sampled piece's runs are thinned to `chord`
+/// ([`thin`]), its accuracy saying so when a point was left out.
 fn on_paper(geometry: &[Seg2], accuracy: CurveAccuracy, frame: &ViewFrame, chord: f64, chorded: bool) -> (Vec<Seg2>, CurveAccuracy) {
     let mut path: Vec<Seg2> = Vec::with_capacity(geometry.len());
     let (mut flattened, mut proven) = (chorded, !chorded);
@@ -832,6 +834,16 @@ fn on_paper(geometry: &[Seg2], accuracy: CurveAccuracy, frame: &ViewFrame, chord
         (CurveAccuracy::Bounded { max_deviation_mm: off } | CurveAccuracy::Sampled { max_sample_deviation_mm: off }, true, _) => {
             CurveAccuracy::Sampled { max_sample_deviation_mm: off + chord }
         }
+    };
+    // Points on the line of their neighbours go whatever the accuracy: they move nothing.
+    thin(&mut path, ON_LINE_MM);
+    // A sampled piece certifies nothing, and asks for `chord`: its points closer than that go, each
+    // within `chord` of the line that replaced it, and so is each line it ended.
+    let accuracy = match accuracy {
+        CurveAccuracy::Sampled { max_sample_deviation_mm } if thin(&mut path, chord) => {
+            CurveAccuracy::Sampled { max_sample_deviation_mm: max_sample_deviation_mm + chord }
+        }
+        accuracy => accuracy,
     };
     (path, accuracy)
 }
@@ -891,6 +903,80 @@ fn chords(seg: Seg2, chord: f64, depth: u32, path: &mut Vec<Seg2>) -> bool {
     let (first, second) = seg.split_half();
     let one = chords(first, chord, depth + 1, path);
     chords(second, chord, depth + 1, path) && one
+}
+
+/// How far off the line of its neighbours, on paper, a point goes without moving the drawing: far
+/// below what a pen or a pixel shows, and below the 1e-9 the conic checks here allow.
+const ON_LINE_MM: f64 = 1e-10;
+
+/// Each run of lines in `path` (each starting where the one before ends) with its points left out
+/// where the line that replaces them passes within `tolerance` of every point it replaces (Douglas
+/// and Peucker's thinning): true when a point was left out. `hlr` hands a curve it can't write as a
+/// conic over as points much closer together than a view asks (a sphere's rim on a post: two thousand
+/// chords within a millionth of a millimetre, where the view's chord is a hundredth), and a curve
+/// seen edge on as chords on one line; each line is a record of the sheet's budget (`solidcraft_geom::paper::MAX_RECORDS`),
+/// and a stair's stanchions spent it. Distance to a line is convex along each line it replaces, so
+/// the lines left out lie within `tolerance` too. Arcs are kept, and end a run.
+fn thin(path: &mut Vec<Seg2>, tolerance: f64) -> bool {
+    if !(tolerance > 0.0) || path.len() < 2 {
+        return false;
+    }
+    let mut out: Vec<Seg2> = Vec::with_capacity(path.len());
+    let mut thinned = false;
+    let mut i = 0;
+    while let Some(&seg) = path.get(i) {
+        let Seg2::Line { a, .. } = seg else {
+            out.push(seg);
+            i += 1;
+            continue;
+        };
+        // The run's points: its first line's start, then each line's end while they join.
+        let mut points = vec![a];
+        while let Some(Seg2::Line { a, b }) = path.get(i).copied() {
+            if points.last().is_none_or(|last| last.dist(a) != 0.0) {
+                break;
+            }
+            points.push(b);
+            i += 1;
+        }
+        let keep = kept_points(&points, tolerance);
+        thinned |= keep.len() < points.len();
+        out.extend(keep.windows(2).filter_map(|w| Some(Seg2::Line { a: *points.get(*w.first()?)?, b: *points.get(*w.get(1)?)? })));
+    }
+    *path = out;
+    thinned
+}
+
+/// The indices of `points` Douglas and Peucker's thinning keeps within `tolerance`, in order: the
+/// ends, and between two kept points the one furthest from the line joining them while it is further
+/// than `tolerance`. A stack, not recursion: a run can be thousands of points.
+fn kept_points(points: &[Vec2], tolerance: f64) -> Vec<usize> {
+    let last = points.len().saturating_sub(1);
+    let mut keep = vec![false; points.len()];
+    if let Some(first) = keep.first_mut() {
+        *first = true;
+    }
+    if let Some(end) = keep.get_mut(last) {
+        *end = true;
+    }
+    let mut spans = vec![(0usize, last)];
+    while let Some((from, to)) = spans.pop() {
+        let (Some(&a), Some(&b)) = (points.get(from), points.get(to)) else { continue };
+        let line = Seg2::Line { a, b };
+        let far = (from + 1..to)
+            .filter_map(|k| points.get(k).map(|p| (k, line.point_at(line.closest_param(*p)).dist(*p))))
+            .fold(None, |best: Option<(usize, f64)>, (k, d)| if best.is_none_or(|(_, bd)| d > bd) { Some((k, d)) } else { best });
+        if let Some((k, d)) = far
+            && d > tolerance
+        {
+            if let Some(slot) = keep.get_mut(k) {
+                *slot = true;
+            }
+            spans.push((from, k));
+            spans.push((k, to));
+        }
+    }
+    keep.iter().enumerate().filter(|(_, k)| **k).map(|(i, _)| i).collect()
 }
 
 #[cfg(test)]
@@ -1082,6 +1168,47 @@ mod tests {
             assert!(near <= 0.01 + 1e-12, "{p:?} is {near} off");
         }
         assert!(!chords(ellipse, 1e-12, 0, &mut Vec::new()));
+    }
+
+    /// A curve seen edge on lies on a line: its chords, out to its far point and back, become the line
+    /// out and the line back. A curve handed over as points far closer than the chord keeps only as
+    /// many as the chord needs, each left out within it. An arc stays, and ends a run.
+    #[test]
+    fn runs_of_lines_are_thinned_to_the_chord() {
+        let at = |x: f64, i: usize| Vec2::new(x, 5.0 + if i.is_multiple_of(2) { 1e-12 } else { -1e-12 });
+        let mut path: Vec<Seg2> = (0..600).map(|i| Seg2::Line { a: at(i as f64 * 0.02, i), b: at((i + 1) as f64 * 0.02, i + 1) }).collect();
+        path.extend((0..400).map(|i| Seg2::Line { a: at(12.0 - i as f64 * 0.02, i), b: at(12.0 - (i + 1) as f64 * 0.02, i + 1) }));
+        let (start, end) = (path.first().map(Seg2::start), path.last().map(Seg2::end));
+        assert!(thin(&mut path, 0.01));
+        assert_eq!(path.len(), 2, "{path:?}");
+        assert_eq!((path.first().map(Seg2::start), path.last().map(Seg2::end)), (start, end));
+        assert!(path.iter().all(|seg| (seg.start().x.max(seg.end().x) - 12.0).abs() < 1e-9), "{path:?}");
+
+        // A quarter circle of radius 10 as 2000 chords: thinned to 0.01, every one of its points
+        // stays within 0.01 of what is left, and far fewer lines are left.
+        let point = |k: usize| {
+            let t = k as f64 / 2000.0 * FRAC_PI_2;
+            Vec2::new(10.0 * t.cos(), 10.0 * t.sin())
+        };
+        let mut path: Vec<Seg2> = (0..2000).map(|k| Seg2::Line { a: point(k), b: point(k + 1) }).collect();
+        let arc = Seg2::Arc { center: Vec2::new(0.0, 0.0), radius: 10.0, start: FRAC_PI_2, sweep: FRAC_PI_2 };
+        path.push(arc);
+        assert!(thin(&mut path, 0.01));
+        assert!(path.len() < 40, "{} lines left", path.len());
+        assert_eq!(path.last(), Some(&arc));
+        for k in 0..=2000 {
+            let p = point(k);
+            let near = path.iter().map(|s| s.point_at(s.closest_param(p)).dist(p)).fold(f64::INFINITY, f64::min);
+            assert!(near <= 0.01 + 1e-12, "{p:?} is {near} off");
+        }
+
+        // Chords already at the bound keep every point, and say nothing was left out.
+        let ellipse = Seg2::Conic { a: Vec2::new(30.0, 0.0), apex: Vec2::new(30.0, 10.0), b: Vec2::new(0.0, 10.0), w: FRAC_1_SQRT_2 };
+        let mut cut = Vec::new();
+        chords(ellipse, 0.01, 0, &mut cut);
+        let before = cut.len();
+        thin(&mut cut, 0.001);
+        assert_eq!(cut.len(), before);
     }
 
     /// The quarters of one circle join into one arc, up to a whole turn; an arc of another circle,
