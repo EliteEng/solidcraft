@@ -6243,7 +6243,7 @@ version = "0.54.1"
 
 [[package]]
 name = "solidcraft-bookmarks"
-version = "0.54.0"
+version = "0.54.1"
 dependencies = [
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
