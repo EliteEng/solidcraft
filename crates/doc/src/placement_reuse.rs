@@ -899,6 +899,7 @@ pub(super) fn placement_local_feature(doc: &Document, f: &Feature, before: &Mode
         | FeatureKind::FrameGusset { .. }
         | FeatureKind::FrameEndCap { .. }
         | FeatureKind::FramePlate { .. }
+        | FeatureKind::FrameWeld { .. }
         | FeatureKind::Emboss { .. }
         | FeatureKind::Rib { .. }
         | FeatureKind::ReplaceFace { .. }
