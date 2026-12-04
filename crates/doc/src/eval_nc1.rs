@@ -23,7 +23,7 @@ use solidcraft_geom::prelude::*;
 use std::fmt::Write as _;
 
 use solidcore_record::{Plane, Seg2, Vec2, Vec3};
-use solidcraft_develop::Query;
+use solidcraft_feature_sheet_metal::Query;
 use solidcraft_kernel as kernel;
 
 use super::ModelState;

@@ -10,8 +10,8 @@
 
 use std::collections::HashMap;
 
-use solidcore_record::Vec3;
 use solidcraft_geom::prelude::*;
+use solidcraft_kernel::api::record::Vec3;
 
 use crate::model::{Result, Sketch, SketchError};
 use crate::wire::drawn_polyline;

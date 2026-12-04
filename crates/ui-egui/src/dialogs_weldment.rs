@@ -9,9 +9,10 @@ use solidcraft_engine::doc::FeatureKind;
 use solidcraft_engine::doc::expr::Kind as ValueKind;
 
 use crate::SolveApp;
-use crate::dialogs::{Kind, check, form_row, shown_expr};
+use crate::dialogs::tool_body::{ToolBody, render};
+use crate::tool_form::Field;
+use crate::dialogs::{Kind, shown_expr};
 use crate::selection::{BODIES, EDGES, FACES, PLANAR_FACES, POINTS, PROFILES, SelInput, point_value as pt};
-use crate::ui_kit::hint_row;
 
 /// A weldment dialog's values (the picks are its selection inputs).
 #[derive(Clone, Debug)]
@@ -122,34 +123,45 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
     }
 }
 
-pub fn rows(app: &mut SolveApp, ui: &mut egui::Ui, k: &mut Wd, inputs: &[SelInput]) -> bool {
+pub fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Wd, inputs: &[SelInput]) -> bool {
     let mut enter = false;
     match k {
-        Wd::SaveProfile(sp) => enter |= save_profile_rows(app, ui, sp, inputs),
+        Wd::SaveProfile(sp) => enter |= save_profile_rows(app, host, sp, inputs),
         Wd::ExportStep => {
-            crate::ui_kit::status_line(ui, tr("ui.frame_export_step.hint"), crate::ui_kit::StatusTone::Dim);
-            beside_row(app, ui);
+            render(host, [Field::hint("frame_export_hint", tr("ui.frame_export_step.hint"))]);
+            beside_field(app, host);
         }
         Wd::ExportNc1 => {
-            crate::ui_kit::status_line(ui, tr("ui.frame_export_nc1.hint"), crate::ui_kit::StatusTone::Dim);
-            beside_row(app, ui);
+            render(host, [Field::hint("frame_export_hint", tr("ui.frame_export_nc1.hint"))]);
+            beside_field(app, host);
         }
         Wd::ExportDxf { hidden } => {
-            crate::ui_kit::status_line(ui, tr("ui.frame_export_dxf.hint"), crate::ui_kit::StatusTone::Dim);
-            form_row(ui, "ui.frame_export_hidden", |ui| check(ui, hidden));
-            beside_row(app, ui);
+            render(
+                host,
+                [Field::hint("frame_export_hint", tr("ui.frame_export_dxf.hint")), Field::toggle("frame_export_hidden", "ui.frame_export_hidden", hidden)],
+            );
+            beside_field(app, host);
         }
         Wd::Weld { size, both_sides, stitch_length, stitch_pitch } => {
-            crate::ui_kit::status_line(ui, tr("ui.frame_weld.hint"), crate::ui_kit::StatusTone::Dim);
-            enter |= crate::ui_kit::expr_row(ui, "ui.frame_weld_size", size);
-            form_row(ui, "ui.frame_weld_both", |ui| check(ui, both_sides));
-            enter |= hint_row(ui, "ui.frame_weld_stitch_length", stitch_length, tr("ui.frame_weld_continuous"));
-            if !stitch_length.trim().is_empty() {
-                enter |= crate::ui_kit::expr_row(ui, "ui.frame_weld_stitch_pitch", stitch_pitch);
+            let stitched = !stitch_length.trim().is_empty();
+            let mut fields = vec![
+                Field::hint("frame_weld_hint", tr("ui.frame_weld.hint")),
+                Field::expr("frame_weld_size", "ui.frame_weld_size", size, ""),
+                Field::toggle("frame_weld_both", "ui.frame_weld_both", both_sides),
+                Field::expr("frame_weld_stitch_length", "ui.frame_weld_stitch_length", stitch_length, tr("ui.frame_weld_continuous")),
+            ];
+            if stitched {
+                fields.push(Field::expr("frame_weld_stitch_pitch", "ui.frame_weld_stitch_pitch", stitch_pitch, ""));
             }
+            enter |= render(host, fields);
         }
     }
     enter
+}
+
+/// "Save next to the design" as a form row, remembered for every export and the cut list.
+fn beside_field(app: &mut SolveApp, host: &mut impl ToolBody) {
+    render(host, [Field::toggle("frame_export_beside", "ui.frame_export_beside", &mut app.preferences.frame_exports_beside_design)]);
 }
 
 /// The command OK runs.
@@ -291,11 +303,6 @@ pub(crate) fn export_stem(app: &SolveApp, part: &str) -> String {
     if app.preferences.export_name.trim().is_empty() { safe } else { crate::export_name::offered(app, Some(part), &safe) }
 }
 
-/// "Save next to the design", remembered for every export and the cut list.
-pub(crate) fn beside_row(app: &mut SolveApp, ui: &mut egui::Ui) {
-    form_row(ui, "ui.frame_export_beside", |ui| check(ui, &mut app.preferences.frame_exports_beside_design));
-}
-
 /// Where an export goes without asking: `name` in the open design's folder, while "Save next to
 /// the design" is on and the design has been saved to a file. `None`: ask with the save dialog.
 pub(crate) fn beside_design(app: &SolveApp, name: &str) -> Option<String> {
@@ -374,11 +381,14 @@ fn profile_name(app: &SolveApp, sketch: Option<u64>) -> String {
     sketch.and_then(|id| app.session.doc.feature(id)).map(|f| f.name.clone()).unwrap_or_default()
 }
 
-fn save_profile_rows(app: &mut SolveApp, ui: &mut egui::Ui, sp: &mut SaveProfile, inputs: &[SelInput]) -> bool {
-    crate::ui_kit::status_line(ui, tr("ui.frame_save_profile.hint"), crate::ui_kit::StatusTone::Dim);
+fn save_profile_rows(app: &mut SolveApp, host: &mut impl ToolBody, sp: &mut SaveProfile, inputs: &[SelInput]) -> bool {
     let mut enter = false;
     let sketch = profile_section(sp, inputs).ok().and_then(|x| x.0);
-    enter |= crate::ui_kit::text_row(ui, "ui.frame_save_name", &mut sp.name, &profile_name(app, sketch)).0;
+    let name_hint = profile_name(app, sketch);
+    enter |= render(
+        host,
+        [Field::hint("frame_save_profile_hint", tr("ui.frame_save_profile.hint")), Field::text("frame_save_name", "ui.frame_save_name", &mut sp.name, &name_hint)],
+    );
     let folders: Vec<String> = app
         .frame_personal
         .folders()
@@ -387,29 +397,34 @@ fn save_profile_rows(app: &mut SolveApp, ui: &mut egui::Ui, sp: &mut SaveProfile
         .collect();
     if folders.len() > 1 {
         let labels: Vec<&str> = folders.iter().map(String::as_str).collect();
-        crate::ui_kit::choice_row(ui, "ui.frame_profile_folder", "frame_profile_folder", &mut sp.folder, &labels);
+        render(host, [Field::choice("frame_profile_folder", "ui.frame_profile_folder", &mut sp.folder, &labels)]);
     }
-    enter |= crate::ui_kit::text_row(ui, "ui.frame_category", &mut sp.category, tr("ui.frame_category_hint")).0;
+    enter |= render(host, [Field::text("frame_category", "ui.frame_category", &mut sp.category, tr("ui.frame_category_hint"))]);
     let points = placement_points(inputs);
     sp.point_names.resize(points.len(), String::new());
-    for (i, (_, id)) in points.iter().enumerate() {
-        let label = solidcraft_ui_text::format("ui.frame_point_name", &[("point", id)]);
-        let hint = format!("point_{id}");
-        if let Some(name) = sp.point_names.get_mut(i) {
-            enter |= crate::ui_kit::text_row(ui, &label, name, &hint).0;
-        }
+    let rows: Vec<(String, String, String)> = points
+        .iter()
+        .map(|(_, id)| (format!("frame_point_name_{id}"), solidcraft_ui_text::format("ui.frame_point_name", &[("point", id)]), format!("point_{id}")))
+        .collect();
+    for ((id, label, hint), name) in rows.iter().zip(sp.point_names.iter_mut()) {
+        enter |= render(host, [Field::text(id, label, name, hint)]);
     }
     let mut labels = vec![solidcraft_ui_text::tr("ui.frame_point_origin").to_string()];
     labels.extend((0..points.len()).map(|i| point_name(sp, &points, i)));
     sp.default_point = sp.default_point.min(labels.len() - 1);
     let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
-    crate::ui_kit::choice_row(ui, "ui.frame_default_point", "frame_save_default_point", &mut sp.default_point, &labels);
-    enter |= crate::ui_kit::text_row(ui, "ui.frame_material", &mut sp.material, "").0;
-    enter |= crate::ui_kit::text_row(ui, "ui.frame_description", &mut sp.description, "").0;
-    enter |= hint_row(ui, "ui.frame_stock_length", &mut sp.stock_length, "6 m");
-    form_row(ui, "ui.frame_save_replace", |ui| check(ui, &mut sp.replace));
+    enter |= render(
+        host,
+        [
+            Field::choice("frame_save_default_point", "ui.frame_default_point", &mut sp.default_point, &labels),
+            Field::text("frame_material", "ui.frame_material", &mut sp.material, ""),
+            Field::text("frame_description", "ui.frame_description", &mut sp.description, ""),
+            Field::expr("frame_stock_length", "ui.frame_stock_length", &mut sp.stock_length, "6 m"),
+            Field::toggle("frame_save_replace", "ui.frame_save_replace", &mut sp.replace),
+        ],
+    );
     if app.frame_personal.loading() {
-        crate::ui_kit::status_line(ui, tr("ui.frame_folders_reading"), crate::ui_kit::StatusTone::Dim);
+        render(host, [Field::hint("frame_folders_reading", tr("ui.frame_folders_reading"))]);
     }
     enter
 }
