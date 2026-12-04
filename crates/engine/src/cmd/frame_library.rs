@@ -506,7 +506,7 @@ pub(super) fn member_entry(s: &Session, cmd: &str, v: &Value) -> Result<(Vec<Lib
     e.check().map_err(|err| bad(cmd, format!("`library`: {err}")))?;
     admit(s, cmd, &e)?;
     let mut lib = s.doc.frame_profiles.clone();
-    let (id, _) = library::merge(&mut lib, e).map_err(|err| bad(cmd, err.to_string()))?;
+    let (id, _) = library::merge(&mut lib, s.doc.frame_profiles_issued, e).map_err(|err| bad(cmd, err.to_string()))?;
     let name = lib.iter().find(|x| x.id == id).map(|x| x.name.clone()).unwrap_or_default();
     Ok((lib, MemberProfile::LibraryProfile { id }, name))
 }
@@ -570,12 +570,13 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
     for e in wanted {
         admit(s, cmd, &e)?;
         let from = e.name.clone();
-        let (id, reused) = library::merge(&mut lib, e).map_err(|err| bad(cmd, err.to_string()))?;
+        let (id, reused) = library::merge(&mut lib, s.doc.frame_profiles_issued, e).map_err(|err| bad(cmd, err.to_string()))?;
         let name = lib.iter().find(|x| x.id == id).map(|x| x.name.clone()).unwrap_or_default();
         profiles.push(ImportedOut { from, id, name, reused });
     }
     if lib != s.doc.frame_profiles {
         s.doc_mut().frame_profiles = lib;
+        s.doc_mut().note_library_ids();
         s.refresh();
     }
     reply(cmd, LibraryImportResult { profiles, param_warnings: Vec::new() })
@@ -668,8 +669,10 @@ fn personal_save(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad(cmd, "give `profile` (a built-in profile) or `profile_sketch` (a sketch), one of them"));
     }
     let name = personal_name(cmd, &a.name)?.to_string();
+    // The entry goes to a profile folder, not this design: its id only has to differ from the design's.
+    let largest = s.doc.frame_profiles.iter().filter_map(|p| p.id.strip_prefix("lp")?.parse::<u64>().ok()).max().unwrap_or(0);
     let mut e = LibraryProfile {
-        id: library::next_id(&s.doc.frame_profiles),
+        id: format!("lp{}", largest.max(s.doc.frame_profiles_issued).saturating_add(1)),
         name,
         category: Vec::new(),
         section: LibrarySection::Drawn { regions: Vec::new() },

@@ -926,6 +926,7 @@ fn member(s: &mut Session, p: &Value) -> Result<Value> {
     }
     if let Some(lib) = library.filter(|lib| *lib != s.doc.frame_profiles) {
         s.doc_mut().frame_profiles = lib;
+        s.doc_mut().note_library_ids();
     }
     add_feature(s, &p, kind)
 }

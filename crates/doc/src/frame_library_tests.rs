@@ -218,7 +218,7 @@ fn merging_reuses_the_same_entry_and_renames_on_a_clash() {
     let tube = entry(LibrarySection::BuiltIn { profile: spec(serde_json::json!({"kind": "rect_tube", "width": 40, "height": 40, "wall": 3})) });
     let mut lib = vec![tube.clone()];
     // The same profile under another id is the one there already.
-    assert_eq!(merge(&mut lib, LibraryProfile { id: String::new(), ..tube.clone() }).unwrap(), ("lp1".to_string(), true));
+    assert_eq!(merge(&mut lib, 0, LibraryProfile { id: String::new(), ..tube.clone() }).unwrap(), ("lp1".to_string(), true));
     // The same name for another section takes the next free name and id.
     let thicker = LibraryProfile {
         id: "elsewhere".into(),
@@ -226,11 +226,11 @@ fn merging_reuses_the_same_entry_and_renames_on_a_clash() {
         section: LibrarySection::BuiltIn { profile: spec(serde_json::json!({"kind": "rect_tube", "width": 40, "height": 40, "wall": 4})) },
         ..tube.clone()
     };
-    assert_eq!(merge(&mut lib, thicker.clone()).unwrap(), ("lp2".to_string(), false));
+    assert_eq!(merge(&mut lib, 0, thicker.clone()).unwrap(), ("lp2".to_string(), false));
     assert_eq!(lib[1].name, "shs 40x40x3 (2)");
     let again =
         LibraryProfile { section: LibrarySection::BuiltIn { profile: spec(serde_json::json!({"kind": "round_bar", "diameter": 9})) }, ..thicker };
-    merge(&mut lib, again).unwrap();
+    merge(&mut lib, 0, again).unwrap();
     assert_eq!(lib[2].name, "shs 40x40x3 (3)");
 }
 

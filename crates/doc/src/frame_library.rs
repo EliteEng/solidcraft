@@ -413,7 +413,7 @@ pub fn find<'a>(library: &'a [LibraryProfile], key: &str) -> Option<&'a LibraryP
 /// Adds `incoming` to `library`. An entry the same as it apart from its id is reused; a name the
 /// library has already (ignoring case) takes ` (2)`, ` (3)`…; the id is the library's next. Returns
 /// the entry's id in the library and whether an existing entry was reused.
-pub fn merge(library: &mut Vec<LibraryProfile>, mut incoming: LibraryProfile) -> Result<(String, bool)> {
+pub fn merge(library: &mut Vec<LibraryProfile>, issued: u64, mut incoming: LibraryProfile) -> Result<(String, bool)> {
     if let Some(e) = library.iter().find(|e| e.same_as(&incoming)) {
         return Ok((e.id.clone(), true));
     }
@@ -429,7 +429,10 @@ pub fn merge(library: &mut Vec<LibraryProfile>, mut incoming: LibraryProfile) ->
             .filter(|n| n.len() <= MAX_LIBRARY_NAME)
             .ok_or_else(|| invalid(format!("the library has `{base}` already, and no shorter name is free")))?;
     }
-    incoming.id = next_id(library);
+    // Past every id the library holds and every one the design has given ([`crate::Document::allocate_library_id`]).
+    let largest = library.iter().filter_map(|p| p.id.strip_prefix("lp")?.parse::<u64>().ok()).max().unwrap_or(0);
+    let n = largest.max(issued).checked_add(1).ok_or_else(|| invalid("too many library profiles".to_string()))?;
+    incoming.id = format!("lp{n}");
     let id = incoming.id.clone();
     library.push(incoming);
     Ok((id, false))
@@ -486,6 +489,13 @@ impl crate::Document {
         let n = largest.max(self.frame_profiles_issued).checked_add(1).ok_or_else(|| invalid("too many library profiles".to_string()))?;
         self.frame_profiles_issued = n;
         Ok(format!("lp{n}"))
+    }
+
+    /// Takes the library ids now in the library as given, so a later entry never reuses one of them
+    /// ([`crate::Document::allocate_library_id`]).
+    pub fn note_library_ids(&mut self) {
+        let largest = self.frame_profiles.iter().filter_map(|p| p.id.strip_prefix("lp")?.parse::<u64>().ok()).max().unwrap_or(0);
+        self.frame_profiles_issued = self.frame_profiles_issued.max(largest);
     }
 
     /// The library profile with id `id`.
