@@ -1,0 +1,29 @@
+# Upstream's full CI suite on one commit of the EliteEng fork, on GitHub's standard runners.
+# Fork only: it is never part of a pull request to tangency-labs/solidcraft. It lives on the
+# `fork-workflows` branch, and a helper adds it to any commit and pushes that as `ci/<name>`.
+# The repository variables CI_RUNNER=ubuntu-24.04 and CI_RUNNER_WINDOWS=windows-latest make
+# ci.yml use GitHub's runners instead of Blacksmith's (see the top of ci.yml). A new branch's
+# push can't be compared with an earlier one, so ci.yml runs everything but Windows.
+name: Fork CI
+
+on:
+  push:
+    branches: ["ci/**"]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  issues: write
+
+concurrency:
+  group: fork-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    if: github.repository_owner == 'EliteEng'
+    uses: ./.github/workflows/ci.yml
+    with:
+      cross_compile: false
+    secrets: inherit
