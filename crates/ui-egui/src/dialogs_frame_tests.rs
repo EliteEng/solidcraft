@@ -3562,6 +3562,7 @@ fn library_folders_and_sizes() {
         material: None,
         description: None,
         stock_length: None,
+        source: None,
     };
     let library = vec![
         entry("100x50x3.0 RHS", &["Steel", "RHS"]),

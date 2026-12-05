@@ -3,7 +3,7 @@
 use crate::{IoError, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use solidcraft_doc::{UserMaterial, appearance::Look, valid_density};
+use solidcraft_doc::{UserMaterial, appearance::Look, frame_library::LibraryProfile, valid_density};
 
 pub(crate) fn invalid(message: impl Into<String>) -> IoError {
     IoError::Invalid(message.into())
@@ -114,30 +114,37 @@ impl LibraryMaterial {
 pub enum Definition {
     Appearance(LibraryLook),
     Material(LibraryMaterial),
+    /// A frame profile: its section, placement points and stock data, sizes as plain numbers.
+    Profile(LibraryProfile),
 }
 impl Definition {
     pub(crate) fn requires_v2(&self) -> bool {
         match self {
             Self::Appearance(look) => look.pbr.is_some(),
             Self::Material(material) => material.physical_card.is_some() || material.appearance.as_ref().is_some_and(|l| l.pbr.is_some()),
+            // Version 1 readers know materials and appearances only.
+            Self::Profile(_) => true,
         }
     }
     pub fn name(&self) -> &str {
         match self {
             Self::Appearance(l) => &l.name,
             Self::Material(m) => &m.name,
+            Self::Profile(p) => &p.name,
         }
     }
     fn validate(&self) -> Result<()> {
         match self {
             Self::Appearance(l) => l.validate(),
             Self::Material(m) => m.validate(),
+            Self::Profile(p) => p.check_library_entry().map_err(|e| invalid(e.to_string())),
         }
     }
     pub(crate) fn kind(&self) -> &str {
         match self {
             Self::Appearance(_) => "appearance",
             Self::Material(_) => "material",
+            Self::Profile(_) => "profile",
         }
     }
 }

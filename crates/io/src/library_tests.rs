@@ -539,7 +539,7 @@ fn the_built_in_library_has_fixed_ids_and_todays_values() {
         .iter()
         .filter_map(|e| match &e.definition {
             Definition::Material(m) => Some((m.name.as_str(), m.density_g_cm3, m.appearance.as_ref().map(|a| (a.color, a.opacity)))),
-            Definition::Appearance(_) => None,
+            Definition::Appearance(_) | Definition::Profile(_) => None,
         })
         .collect();
     assert_eq!(

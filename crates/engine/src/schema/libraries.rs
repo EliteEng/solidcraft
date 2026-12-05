@@ -187,7 +187,7 @@ fn look() -> Value {
     })
 }
 
-/// What a library entry holds: an appearance or a physical material.
+/// What a library entry holds: an appearance, a physical material or a frame profile.
 fn definition() -> Value {
     let kind = |kind: &str, value: Value| {
         json!({
@@ -207,7 +207,22 @@ fn definition() -> Value {
         },
         "required": ["name", "density_g_cm3"]
     });
-    json!({"anyOf": [kind("appearance", look()), kind("material", material)]})
+    let profile = json!({
+        "description": "A frame profile, as frame.library.list shows one without its design id: its name, category levels (up to 3, outermost first), section ({source: built_in, profile: a built-in profile as frame.member takes it} or {source: drawn, regions}), named placement points, default point, material, description and stock length. Sizes are numbers: a library has no design parameters.",
+        "type": "object",
+        "properties": {
+            "name": {"type": "string"},
+            "category": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
+            "section": {"type": "object"},
+            "points": {"type": "array", "items": {"type": "object"}},
+            "default_point": {"type": "string"},
+            "material": {"type": "string"},
+            "description": {"type": "string"},
+            "stock_length": {}
+        },
+        "required": ["name", "section"]
+    });
+    json!({"anyOf": [kind("appearance", look()), kind("material", material), kind("profile", profile)]})
 }
 
 fn definition_schema(_: &mut SchemaGenerator) -> Schema {

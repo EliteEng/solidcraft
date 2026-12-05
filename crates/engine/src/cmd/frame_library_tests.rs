@@ -330,3 +330,55 @@ fn bad_library_calls_are_refused_with_the_reason() {
     assert_eq!(s.doc.frame_profiles.len(), 1, "nothing was added");
     assert!(bodies(&mut s).is_empty(), "no member was made");
 }
+
+/// A profile kept in a library place (`profiles/`) builds members once named by its entry id: the
+/// design takes its own copy, with the entry and revision it came from, and keeps building from that
+/// copy when the library changes. Undo takes the copy back out with the member.
+#[test]
+fn a_library_place_profile_is_copied_into_the_design_and_builds_members() {
+    use solidcraft_io::library::{Libraries, Place, PlaceRow, Scanned, scan};
+    use std::sync::Arc;
+    let folder = solidcraft_io::vfs::temp_dir().join(format!("sc-profile-place-{}", std::process::id())).to_string_lossy().into_owned();
+    let _ = std::fs::remove_dir_all(&folder);
+    let rows = vec![PlaceRow { place: Place::Folder(folder.clone()), read_only: false }];
+    let scans: Vec<Arc<Scanned>> = rows.iter().map(|r| Arc::new(scan(&r.place))).collect();
+    let mut s = Session { libraries: Arc::new(Libraries::new(Arc::new(scan(&Place::BuiltIn)), None, rows, &scans, &[])), ..Default::default() };
+    run(&mut s, "library.create", json!({"place": folder, "name": "Shop"}));
+    let shs = |w: f64| {
+        json!({"kind": "profile", "value": {"name": "SHS 40x40x3", "category": ["Steel", "SHS"],
+            "section": {"source": "built_in", "profile": sharp_tube(w, 3.0)}, "default_point": "center"}})
+    };
+    let added = run(&mut s, "library.entry.add", json!({"library": "user.shop", "definition": shs(40.0)}));
+    let entry = added["entry"].as_str().unwrap().to_string();
+    assert!(entry.starts_with("user.shop/profile-"), "{added}");
+    assert_eq!(added["file"], "profiles/SHS 40x40x3.json", "{added}");
+    let listed = run(&mut s, "library.entry.list", json!({"library": "user.shop"}));
+    assert_eq!((&listed["entries"][0]["kind"], &listed["entries"][0]["name"]), (&json!("profile"), &json!("SHS 40x40x3")), "{listed}");
+
+    // A design parameter has no place in a library: its sizes are numbers.
+    let with_param = json!({"kind": "profile", "value": {"name": "SHS P", "section": {"source": "built_in", "profile": {"kind": "rect_tube", "width": "W", "height": 40, "wall": 3, "outer_radius": 0}}}});
+    refused(&mut s, "library.entry.add", json!({"library": "user.shop", "definition": with_param}), "design parameter `W`");
+
+    rail(&mut s);
+    run(&mut s, "frame.member", json!({"sketch": "Rail", "library": entry}));
+    assert!(rel(total_volume(&mut s), sharp_area(40.0, 3.0) * 1000.0) < 1e-9, "{}", total_volume(&mut s));
+    let copies = run(&mut s, "frame.library.list", json!({}));
+    assert_eq!(copies["profiles"].as_array().map(Vec::len), Some(1), "{copies}");
+    let copy = &s.doc.frame_profiles[0];
+    let source = copy.source.clone().unwrap();
+    assert_eq!((source.entry.as_str(), source.revision.as_str()), (entry.as_str(), added["revision"].as_str().unwrap()));
+    // The default point the entry names puts the tube's centre on the line.
+    let (_, _, min, max) = bodies(&mut s)[0].clone();
+    assert!(near3(min, [0.0, -20.0, -20.0]) && near3(max, [1000.0, 20.0, 20.0]), "{min:?} {max:?}");
+
+    // The library changes; the design keeps its copy, and a second member reuses it.
+    run(&mut s, "library.entry.edit", json!({"entry": entry, "revision": added["revision"], "definition": shs(50.0)}));
+    run(&mut s, "frame.member", json!({"sketch": "Rail", "library": entry}));
+    assert_eq!(s.doc.frame_profiles.len(), 1, "one copy per entry");
+    assert!(rel(total_volume(&mut s), sharp_area(40.0, 3.0) * 2000.0) < 1e-9, "the design builds from its copy");
+
+    run(&mut s, "edit.undo", json!({}));
+    run(&mut s, "edit.undo", json!({}));
+    assert!(s.doc.frame_profiles.is_empty(), "undo takes the copy out with the member");
+    let _ = std::fs::remove_dir_all(&folder);
+}

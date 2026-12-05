@@ -31,6 +31,7 @@ fn entry(section: LibrarySection) -> LibraryProfile {
         material: None,
         description: None,
         stock_length: None,
+        source: None,
     }
 }
 

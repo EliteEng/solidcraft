@@ -231,6 +231,13 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
             }
             json!({"material":name,"reused":reused,"bodies":request.targets.bodies})
         }
+        Definition::Profile(_) => {
+            if request.name.is_some() || !request.targets.empty() {
+                return Err(bad(cmd, "a profile entry takes no targets or name: frame.member uses the design's copy"));
+            }
+            let (copy, reused) = super::frame_library::copy_entry(s, cmd, entry)?;
+            json!({"profile":copy.id,"name":copy.name,"reused":reused})
+        }
     };
     reply(cmd, LibraryApplied { entry: entry.id.clone(), revision: entry.revision.clone(), copied: true, result, param_warnings: Vec::new() })
 }

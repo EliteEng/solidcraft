@@ -228,25 +228,31 @@ pub enum Status {
 pub enum Kind {
     Material,
     Appearance,
+    Profile,
 }
 impl Kind {
+    /// Every kind, in the order a library lists them.
+    pub const ALL: [Self; 3] = [Self::Material, Self::Appearance, Self::Profile];
     /// The kind as entries and commands name it: `material` or `appearance`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Material => "material",
             Self::Appearance => "appearance",
+            Self::Profile => "profile",
         }
     }
     fn folder(self) -> &'static str {
         match self {
             Self::Material => "materials",
             Self::Appearance => "appearances",
+            Self::Profile => "profiles",
         }
     }
     fn of(definition: &Definition) -> Self {
         match definition {
             Definition::Material(_) => Self::Material,
             Definition::Appearance(_) => Self::Appearance,
+            Definition::Profile(_) => Self::Profile,
         }
     }
 }
@@ -607,7 +613,7 @@ fn read_library(dir: &str, listing: Listing, limits: &Limits, seen: &mut Seen) -
         Err(reason) => return unavailable(reason),
     };
     let mut entries = Vec::new();
-    for kind in [Kind::Material, Kind::Appearance] {
+    for kind in Kind::ALL {
         // Only a real folder (`vfs::dirs_in` lists no other): a link named `materials` is not one, so
         // a library can't reach outside. The writes keep the same rule (`write::real_folders`).
         let Some(sub) = listing.folders.iter().find(|f| file_label(f) == kind.folder()) else { continue };

@@ -301,6 +301,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
         material: None,
         description: None,
         stock_length: None,
+        source: None,
     };
     let changes = Changes {
         category: &a.category,
@@ -411,9 +412,52 @@ fn points(s: &mut Session, p: &Value) -> Result<Value> {
     reply(cmd, ProfilePointsResult { points: point_out(&pts), param_warnings: Vec::new() })
 }
 
-/// The library profile a `frame.member` call names (`library`, by id or name), as the member's
-/// profile and what its members are named after.
+/// The library profile a `frame.member` call names (`library`, by id or name, or the library entry
+/// id a design copy was taken from), as the member's profile and what its members are named after.
 pub(super) fn member_profile(s: &Session, cmd: &str, key: &str) -> Result<(MemberProfile, String)> {
-    let e = find(s, cmd, key)?;
+    let e = match find(s, cmd, key) {
+        Ok(e) => e,
+        Err(not_in_design) => {
+            s.doc.frame_profiles.iter().find(|p| p.source.as_ref().is_some_and(|src| src.entry == key)).cloned().ok_or(not_in_design)?
+        }
+    };
     Ok((MemberProfile::LibraryProfile { id: e.id.clone() }, e.name))
+}
+
+/// Before `frame.member` reads its `library`: a key that is a library entry id
+/// (`<library id>/<entry id>`) the design has no copy of yet takes that entry from the library
+/// places into the design ([`copy_entry`]), so the member is made from the design's own copy.
+pub(super) fn take_member_entry(s: &mut Session, cmd: &str, p: &Value) -> Result<()> {
+    let Some(key) = p.get("library").and_then(Value::as_str).map(str::trim) else { return Ok(()) };
+    if !key.contains('/') || member_profile(s, cmd, key).is_ok() {
+        return Ok(());
+    }
+    if let Some(entry) = s.libraries.set().get(key).cloned() {
+        copy_entry(s, cmd, &entry)?;
+    }
+    Ok(())
+}
+
+/// The design's copy of a library profile entry, made now unless the design has one already, and
+/// whether it had. A copy already taken from the entry is reused whatever its revision: the design
+/// builds from its own copy, and taking a newer revision is an explicit step. A profile of the same
+/// name made another way is refused, never replaced.
+pub(super) fn copy_entry(s: &mut Session, cmd: &str, entry: &solidcraft_io::catalog::Entry) -> Result<(LibraryProfile, bool)> {
+    let solidcraft_io::catalog::Definition::Profile(profile) = &entry.definition else {
+        return Err(bad(cmd, format!("library entry `{}` is not a profile", entry.id)));
+    };
+    if let Some(copy) = s.doc.frame_profiles.iter().find(|p| p.source.as_ref().is_some_and(|src| src.entry == entry.id)) {
+        return Ok((copy.clone(), true));
+    }
+    if s.doc.frame_profiles.len() >= MAX_LIBRARY_PROFILES {
+        return Err(bad(cmd, format!("the design's library holds at most {MAX_LIBRARY_PROFILES} profiles")));
+    }
+    check_free(s, cmd, &profile.name, None)?;
+    let mut copy = profile.for_library();
+    copy.check_library_entry().map_err(|err| bad(cmd, err.to_string()))?;
+    copy.source = Some(library::EntrySource { entry: entry.id.clone(), revision: entry.revision.clone() });
+    copy.id = s.doc_mut().allocate_library_id().map_err(|err| bad(cmd, err.to_string()))?;
+    s.doc_mut().frame_profiles.push(copy.clone());
+    s.refresh();
+    Ok((copy, false))
 }
