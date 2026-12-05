@@ -79,7 +79,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
     let title = solidcraft_ui_text::tr("cmd.drawing_revision");
     let ok = solidcraft_ui_text::tr("ui.heading_ok");
     let cancel = solidcraft_ui_text::tr("ui.cancel");
-    let (closed, action) = ui_kit::Window::new(egui::Id::unique("sc_add_revision"), "revision", title)
+    let (closed, action) = ui_kit::Window::new(egui::Id::unique("sc_add_revision"), "drawing_revision", title)
         .actions(ok, cancel, None)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
         .show(ctx, true, |ui| {
