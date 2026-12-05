@@ -78,6 +78,7 @@ pub mod dialogs_constrain;
 pub mod dialogs_coupling;
 pub mod dialogs_dogbone;
 pub mod dialogs_end_cap;
+pub mod dialogs_end_plate;
 pub mod dialogs_frame;
 pub mod dialogs_frame_plate;
 pub mod dialogs_generator;
@@ -118,6 +119,8 @@ pub mod drag_snap;
 pub mod easyprint_ui;
 pub mod edit_clipboard;
 pub mod edit_in_place;
+pub mod end_plate_canvas;
+mod end_plate_geom;
 mod feature_edit;
 mod finish_field;
 #[cfg(test)]
@@ -309,6 +312,7 @@ pub mod parts_library;
 pub(crate) mod pattern_components;
 mod pattern_skip;
 pub mod pen_buttons;
+pub mod pen_detection;
 pub mod pen_offer;
 pub mod pencil;
 pub mod personal_sheet_rules;
@@ -369,6 +373,7 @@ mod revolve_manipulator_tests;
 pub use solidcraft_ui_kit::ribbon;
 #[cfg(test)]
 mod round_pick_tests;
+mod row_rename;
 mod rule_editor;
 #[cfg(test)]
 mod rule_editor_tests;
@@ -471,6 +476,7 @@ pub mod tool_modifiers;
 pub mod toolbar;
 pub mod toolbar_custom;
 pub mod tools;
+mod touch_keyboard;
 pub use solidcraft_ui_kit as ui_kit;
 #[cfg(test)]
 mod ui_kit_guard_tests;
@@ -1234,6 +1240,8 @@ pub struct SolveApp {
     pub pointers: input_sources::Pointers,
     /// What the pen's buttons with a job are doing (`pen_buttons`).
     pub(crate) pen_buttons: pen_buttons::State,
+    /// Optional platform permission request for the pen descriptor.
+    pub pen_detector: pen_detection::Detector,
     /// Pen-tip release positions from the platform, for this frame and for a held click.
     pen_release: Option<egui::Pos2>,
     /// Touchscreen navigation as the last frame left it (`pencil::pen_turns_on_touch`).
@@ -1586,6 +1594,7 @@ impl SolveApp {
             held_click: Vec::new(),
             control_click: control_click::ControlClick::default(),
             pointers: input_sources::Pointers::default(),
+            pen_detector: pen_detection::Detector::default(),
             tip_pressing: None,
             click_dist_before_pen: None,
             pen_buttons: pen_buttons::State::default(),
@@ -3390,6 +3399,8 @@ impl SolveApp {
                 | "view.previous_tab"
                 | "tab.view.open"
                 | "tab.view.reopen"
+                | "browser.expand_all"
+                | "browser.collapse_all"
         ) {
             let _ = self.run(id, json!({}));
             return;
@@ -5471,6 +5482,8 @@ impl SolveApp {
             if !self.preferences.workspace_follows_view || workspace::focused_sketch(self).is_some() {
                 sketch_construction::claim_typed_length(self, ctx);
             }
+            // The Endplate Connector sketch's keys, while the pointer is over it.
+            end_plate_canvas::claim_keys(self, ctx);
             if !self.embedded {
                 toolbar::shortcuts(self, ctx);
             }
@@ -5798,6 +5811,7 @@ impl SolveApp {
         documents::sync_views(self);
         documents::sync_window_title(self, ui.ctx());
         plugin_events::tick(self, ui.ctx());
+        touch_keyboard::hold(self, ui.ctx());
         self.view_windows.opening_host(opening_host);
     }
 
@@ -5900,6 +5914,9 @@ impl SolveApp {
                 return;
             }
         }
+        // Populate expression completions before dialogs/editors draw only when a focused box is
+        // actively receiving identifier-editing input (#24011).
+        params_dialog::publish_if_typing(self, ui.ctx());
         self.universal_workspace_ui(ui);
         semantic_content::finalize(self, ui.ctx());
         browser::editors(self, ui);
