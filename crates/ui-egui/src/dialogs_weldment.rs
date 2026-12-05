@@ -10,9 +10,9 @@ use solidcraft_engine::doc::expr::Kind as ValueKind;
 
 use crate::SolveApp;
 use crate::dialogs::tool_body::{ToolBody, render};
-use crate::tool_form::Field;
 use crate::dialogs::{Kind, shown_expr};
 use crate::selection::{BODIES, EDGES, FACES, PLANAR_FACES, POINTS, PROFILES, SelInput, point_value as pt};
+use crate::tool_form::Field;
 
 /// A weldment dialog's values (the picks are its selection inputs).
 #[derive(Clone, Debug)]
@@ -138,7 +138,10 @@ pub fn rows(app: &mut SolveApp, host: &mut impl ToolBody, k: &mut Wd, inputs: &[
         Wd::ExportDxf { hidden } => {
             render(
                 host,
-                [Field::hint("frame_export_hint", tr("ui.frame_export_dxf.hint")), Field::toggle("frame_export_hidden", "ui.frame_export_hidden", hidden)],
+                [
+                    Field::hint("frame_export_hint", tr("ui.frame_export_dxf.hint")),
+                    Field::toggle("frame_export_hidden", "ui.frame_export_hidden", hidden),
+                ],
             );
             beside_field(app, host);
         }
@@ -387,7 +390,10 @@ fn save_profile_rows(app: &mut SolveApp, host: &mut impl ToolBody, sp: &mut Save
     let name_hint = profile_name(app, sketch);
     enter |= render(
         host,
-        [Field::hint("frame_save_profile_hint", tr("ui.frame_save_profile.hint")), Field::text("frame_save_name", "ui.frame_save_name", &mut sp.name, &name_hint)],
+        [
+            Field::hint("frame_save_profile_hint", tr("ui.frame_save_profile.hint")),
+            Field::text("frame_save_name", "ui.frame_save_name", &mut sp.name, &name_hint),
+        ],
     );
     let folders: Vec<String> = app
         .frame_personal

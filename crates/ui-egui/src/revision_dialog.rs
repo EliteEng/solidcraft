@@ -44,7 +44,10 @@ pub fn date_for(locale: Option<&str>, date: chrono::NaiveDate) -> String {
         Some("US" | "PR" | "PH" | "FM" | "MH" | "PW") => "%m/%d/%Y",
         Some("CN" | "JP" | "KR" | "TW" | "HK" | "MO") => "%Y/%m/%d",
         Some("SE" | "LT" | "CA") => "%Y-%m-%d",
-        Some("DE" | "AT" | "CH" | "RU" | "PL" | "CZ" | "SK" | "NO" | "FI" | "DK" | "UA" | "TR" | "RO" | "HR" | "SI" | "RS" | "BY" | "KZ" | "IS" | "EE" | "LV" | "BG") => "%d.%m.%Y",
+        Some(
+            "DE" | "AT" | "CH" | "RU" | "PL" | "CZ" | "SK" | "NO" | "FI" | "DK" | "UA" | "TR" | "RO" | "HR" | "SI" | "RS" | "BY" | "KZ" | "IS" | "EE"
+            | "LV" | "BG",
+        ) => "%d.%m.%Y",
         Some("NL") => "%d-%m-%Y",
         Some(_) => "%d/%m/%Y",
     };

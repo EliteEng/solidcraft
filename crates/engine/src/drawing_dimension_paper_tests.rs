@@ -83,9 +83,10 @@ pub(crate) fn measured(text: &str) -> f64 {
 fn a_dimensions_lines_are_its_groups_thin_line() {
     let widths = |group| {
         let d = dimension(length(LinearDirection::Horizontal), 10.0, TextPlace::Centred);
-        let drawn = paper_group(&d, &read(&[[0.0, 0.0], [40.0, 0.0]], "40.00"), &view_at("1:1"), 0.0, group, &PaperFonts::new("", "en", true), TEXT_MM)
-            .unwrap()
-            .group;
+        let drawn =
+            paper_group(&d, &read(&[[0.0, 0.0], [40.0, 0.0]], "40.00"), &view_at("1:1"), 0.0, group, &PaperFonts::new("", "en", true), TEXT_MM)
+                .unwrap()
+                .group;
         let strokes = drawn.items.iter().filter_map(|i| match i {
             Item::Stroke { width_mm, .. } => Some(*width_mm),
             _ => None,

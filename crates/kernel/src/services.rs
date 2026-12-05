@@ -21,9 +21,9 @@ pub mod form_affine;
 pub use solidcore_ops::Error;
 pub use solidcore_ops::constraint;
 pub use solidcore_ops::face_pair;
+pub use solidcore_ops::face_surface;
 /// Source facets and swept profile descriptors, before the importer asks a backend to build bodies.
 pub use solidcore_ops::faceted_exchange;
-pub use solidcore_ops::face_surface;
 pub use solidcore_ops::form_guide_curves;
 pub use solidcore_ops::form_transform;
 pub use solidcore_ops::joint_turn;
