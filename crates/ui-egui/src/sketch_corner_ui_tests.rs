@@ -1081,10 +1081,11 @@ fn corner_candidates_agree_with_engine_spatial_curve_filter() {
             let sk = &state.sketch(sketch).unwrap().sketch;
             let hit = Hit::SketchCurve { sketch, id: id.clone(), straight: true, point: solidcore_record::Vec3::ZERO, ink_frame: None };
             let offered = candidate(h.app.dialog.as_ref().unwrap(), &h.app.session, &hit).is_some();
-            // Fillet takes a drawn 3D line, to round the corner it makes with another (#21319).
-            let fillet_line = cmd == "sketch.fillet" && *id == line;
-            assert_eq!(offered, !sk.is_spatial_corner_curve(id) || fillet_line, "{cmd}: {id}");
-            assert_eq!(offered, id == "side" || fillet_line, "{cmd}: {id}");
+            // Fillet and every Chamfer take a drawn 3D line, to round or cut the corner it makes
+            // with another (#21319).
+            let drawn_line = *id == line;
+            assert_eq!(offered, !sk.is_spatial_corner_curve(id) || drawn_line, "{cmd}: {id}");
+            assert_eq!(offered, id == "side" || drawn_line, "{cmd}: {id}");
         }
         h.app.dialog = None;
     }

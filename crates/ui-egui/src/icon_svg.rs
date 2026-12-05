@@ -141,7 +141,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(candidates.len(), 44);
+        // 44 upstream, less Add Drawing Revision and Revision Table, which work on this branch.
+        assert_eq!(candidates.len(), 42);
     }
 
     #[test]
