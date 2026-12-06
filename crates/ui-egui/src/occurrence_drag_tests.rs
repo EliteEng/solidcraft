@@ -83,10 +83,13 @@ fn dragging_a_free_part_moves_it_in_one_undo_step() {
 
 /// Only the primary button drags a part (owner, 12-04): a right drag and a middle drag on the
 /// free part leave it where it was, start no part drag and add no undo step; the middle one pans
-/// the view instead. A left drag after them still moves it.
+/// the view instead. A left drag after them still moves it. With Turn a free part with a
+/// right-button drag on, the right drag turns it instead
+/// ([`a_right_button_drag_turns_a_free_part_and_leaves_the_camera`]); here it is off.
 #[test]
 fn only_the_primary_button_drags_a_part() {
     let (mut h, _, free) = two_parts();
+    h.app.preferences.turn_free_parts = false;
     let undo = h.app.session.undo.len();
     let view = h.app.cam;
     for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {

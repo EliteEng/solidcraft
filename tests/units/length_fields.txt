@@ -486,6 +486,8 @@ frame.gusset .offset LengthExpr
 frame.gusset .relief LengthExpr
 frame.gusset .supports[]<FacePick>.face Point3
 frame.gusset .thickness LengthExpr
+frame.library.add .profiles<Profiles>[].point Point2
+frame.library.edit .profiles<Profiles>[].point Point2
 frame.member .gap LengthExpr
 frame.member .pairs<MemberPairs>[]<MemberPairParam>.a<GeoRef>.edge Point3
 frame.member .pairs<MemberPairs>[]<MemberPairParam>.a<GeoRef>.face Point3
@@ -507,6 +509,7 @@ frame.member .pairs<MemberPairs>[]<MemberPairParam>.b<GeoRef>.point Point3
 frame.member .pairs<MemberPairs>[]<MemberPairParam>.b<GeoRef>.vertex Point3
 frame.member .profiles<Profiles>[].point Point2
 frame.multi_trim .gap LengthExpr
+frame.personal.save .profiles<Profiles>[].point Point2
 frame.plate .diameter LengthExpr
 frame.plate .face Point3
 frame.plate .height LengthExpr
@@ -522,6 +525,9 @@ frame.plate .y_offset LengthExpr
 frame.profile.insert .at Point2
 frame.rotate_member .face<FacePick>.face Point3
 frame.trim .gap LengthExpr
+frame.weld .size LengthExpr
+frame.weld .stitch_length LengthExpr
+frame.weld .stitch_pitch LengthExpr
 inspect.classify_points .face<FaceRef> Point3
 inspect.classify_points .face<FaceRef>.point Point3
 inspect.classify_points .points[] Point3
