@@ -114,6 +114,7 @@ pub mod frame;
 pub mod frame_library;
 pub mod frame_plate;
 pub mod free_occurrences;
+pub mod gears;
 pub mod generator;
 pub mod gusset;
 pub mod hole_callout;

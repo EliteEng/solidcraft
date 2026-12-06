@@ -990,6 +990,7 @@ fn same_geometry_inputs(a: &Document, b: &Document) -> bool {
         // Only which id the next entry takes.
         frame_profiles_issued: _,
         parts,
+        gears,
         links,
         // What a file keeps of its links; a design in memory holds their bodies either way.
         linked_bodies_left_out: _,
@@ -1052,6 +1053,7 @@ fn same_geometry_inputs(a: &Document, b: &Document) -> bool {
         && *plastic == b.plastic
         && *frame_profiles == b.frame_profiles
         && *parts == b.parts
+        && *gears == b.gears
         && *links == b.links
         && *configs == b.configs
         && *favorites == b.favorites

@@ -37,6 +37,9 @@ pub(crate) struct Counts {
     pub moved: usize,
     pub digested: usize,
     pub imports_read: usize,
+    /// Imported files handed to worker threads to be read ahead of the timeline
+    /// ([`super::parallel::prefetch_imports`]), counted on the thread that hands them out.
+    pub imports_prefetched: usize,
     pub cam_meshes: usize,
     pub mesh_digested: usize,
     pub joint_faces: usize,
@@ -76,6 +79,8 @@ pub(crate) struct Counts {
     pub step_joint_solves: usize,
     /// Historical states whose bodies `Model::release_left` had to scan.
     pub release_states_scanned: usize,
+    /// Timelines mapped to find the component of a body's feature ([`super::FeatureComponents`]).
+    pub feature_maps: usize,
     /// Prior feature states scanned to build `kept_before` during `Model::evaluate`.
     pub kept_before_scanned: usize,
 }
@@ -86,6 +91,7 @@ thread_local! {
             moved: 0,
             digested: 0,
             imports_read: 0,
+            imports_prefetched: 0,
             cam_meshes: 0,
             mesh_digested: 0,
             joint_faces: 0,
@@ -120,6 +126,7 @@ thread_local! {
             join_unions: 0,
             step_joint_solves: 0,
             release_states_scanned: 0,
+            feature_maps: 0,
             kept_before_scanned: 0,
         })
     };
@@ -193,6 +200,7 @@ pub(crate) fn add(delta: Counts) {
         moved,
         digested,
         imports_read,
+        imports_prefetched,
         cam_meshes,
         mesh_digested,
         joint_faces,
@@ -227,12 +235,14 @@ pub(crate) fn add(delta: Counts) {
         join_unions,
         step_joint_solves,
         release_states_scanned,
+        feature_maps,
         kept_before_scanned,
     } = delta;
     count(|c| {
         c.moved += moved;
         c.digested += digested;
         c.imports_read += imports_read;
+        c.imports_prefetched += imports_prefetched;
         c.cam_meshes += cam_meshes;
         c.mesh_digested += mesh_digested;
         c.joint_faces += joint_faces;
@@ -267,6 +277,7 @@ pub(crate) fn add(delta: Counts) {
         c.join_unions += join_unions;
         c.step_joint_solves += step_joint_solves;
         c.release_states_scanned += release_states_scanned;
+        c.feature_maps += feature_maps;
         c.kept_before_scanned += kept_before_scanned;
     });
 }
@@ -663,6 +674,26 @@ fn a_boundary_surface_keeps_its_result_when_another_sketch_changes() {
     assert!(model.state().bodies[0].body.size() > size, "the patch reaches the moved corner");
 }
 
+/// A sketch's own colour (#18115): a design saved without one reads and saves as before, and a
+/// colour given to one sketch is read back from the file on that sketch only.
+#[test]
+fn a_sketch_colour_is_saved_only_when_set() {
+    let mut doc = Document::new("Colours");
+    let first = doc.add_feature(line_sketch(PlaneRef::Origin { name: "XY".into() }, Vec2::new(10.0, 1.0)), None).unwrap();
+    let second = doc.add_feature(line_sketch(PlaneRef::Origin { name: "XZ".into() }, Vec2::new(5.0, 2.0)), None).unwrap();
+    let plain = doc.to_json();
+    assert!(!plain.contains("\"color\""), "a design without sketch colours saves no colour key");
+    let old = Document::from_json(&plain).unwrap();
+    assert_eq!((old.sketch_color(first), old.sketch_color(second)), (None, None));
+    assert_eq!(old.to_json(), plain, "a file without colours saves unchanged");
+
+    let given = crate::component_color::PALETTE[4];
+    doc.sketch_mut(first).unwrap().view.color = Some(given);
+    let saved = Document::from_json(&doc.to_json()).unwrap();
+    assert_eq!(saved.sketch_color(first), Some(given));
+    assert_eq!(saved.sketch_color(second), None, "only the sketch given a colour has one");
+}
+
 /// Construction geometry can follow another part in a sketch while the whole boundary extruded
 /// from it stays put. A shared point still moves the drawn curve, and a missing boundary fails.
 #[test]
@@ -856,7 +887,7 @@ fn a_frame_without_turns_keeps_its_fingerprint() {
         let f = doc.feature(frame).unwrap();
         let steps = super::ImportDigests::default();
         let constructions = super::construction_indices(doc);
-        let fp = super::chain_fingerprint(doc, &vals, f, 0, false, &steps, None, &constructions);
+        let fp = super::chain_fingerprint(doc, &vals, f, 0, false, &steps, None, &constructions, &super::FeatureComponents::new(doc));
         // And the key its result is cached under, which leaves the chain out.
         let comps = super::ComponentDigests::of(doc);
         (fp, super::EvalKey::new(doc, &vals, f, fp, 0, 0, &ModelState::default(), &steps, &constructions, &comps).whole)
@@ -1075,6 +1106,20 @@ fn updating_an_early_import_keeps_later_independent_imports() {
         assert_eq!(candidate.last_recomputed, 1, "{what}: only the updated import should recompute: {work:?}");
         assert_eq!(import_snapshot(&candidate), expected, "{what}: cached replay must match fresh evaluation");
     }
+}
+
+/// An Import replayed from the cache keeps every other record of the state before it, so a state whose Frame Member
+/// end records changed is not that Import's change: replaying it would bring back the old ends.
+#[test]
+fn an_import_change_needs_the_frame_member_end_records_unchanged() {
+    use crate::frame_corners::{EndCut, MemberEnds};
+    let before = ModelState::default();
+    let import = 7;
+    assert!(before.clone().import_change_from(&before, import).is_some(), "nothing else changed: the Import's own change");
+    let mut after = before.clone();
+    let ends = MemberEnds { body: "Member 1".into(), member: "L1".into(), ends: [EndCut::Square, EndCut::Coped] };
+    after.member_ends.insert(3, vec![ends]);
+    assert!(after.import_change_from(&before, import).is_none(), "another feature's end records changed");
 }
 
 /// Independent Import caching must stay exact when body-name collisions are unchanged, removed, or
@@ -2161,7 +2206,7 @@ fn looking_bodies_up_once_keeps_every_placement_digest() {
     let cuts: Vec<&Feature> = doc.features.iter().filter(|f| matches!(f.kind, FeatureKind::Box { operation: Operation::Cut, .. })).collect();
     assert_eq!(cuts.len(), 5);
     for f in cuts {
-        let digest = placement_digest(&doc, f, Some(&st));
+        let digest = placement_digest(&doc, f, Some(&st), &super::FeatureComponents::new(&doc));
         assert_ne!(digest, 0);
         assert_eq!(digest, digest_searching_each_body(&doc, f, &st), "cut {}", f.id);
     }
@@ -2182,7 +2227,7 @@ fn a_mirror_of_a_cut_naming_a_further_placements_body_reads_every_placement() {
     let digests = |doc: &Document| {
         let mut model = Model::new();
         model.evaluate(doc);
-        [cut, mirror].map(|id| placement_digest(doc, doc.feature(id).unwrap(), Some(&model.state_before(id))))
+        [cut, mirror].map(|id| placement_digest(doc, doc.feature(id).unwrap(), Some(&model.state_before(id)), &super::FeatureComponents::new(doc)))
     };
     let before = digests(&doc);
     doc.occurrences.iter_mut().find(|o| o.id == second).unwrap().transform = rigid(Vec3::new(80.0, 0.0, 0.0), Vec3::ZERO, Vec3::Z, 0.0);
@@ -2204,7 +2249,7 @@ fn a_mirror_of_a_cut_reads_where_the_cuts_target_is_placed() {
     let digest = |doc: &Document| {
         let mut model = Model::new();
         model.evaluate(doc);
-        placement_digest(doc, doc.feature(mirror).unwrap(), Some(&model.state_before(mirror)))
+        placement_digest(doc, doc.feature(mirror).unwrap(), Some(&model.state_before(mirror)), &super::FeatureComponents::new(doc))
     };
     let before = digest(&doc);
     assert_ne!(before, 0);
@@ -2243,7 +2288,7 @@ fn a_mirror_of_a_mirror_in_another_part_reads_where_that_part_is_placed() {
     let digest = |doc: &Document| {
         let mut model = Model::new();
         model.evaluate(doc);
-        placement_digest(doc, doc.feature(outer).unwrap(), Some(&model.state_before(outer)))
+        placement_digest(doc, doc.feature(outer).unwrap(), Some(&model.state_before(outer)), &super::FeatureComponents::new(doc))
     };
     place(&mut doc, part, rigid(Vec3::new(0.0, 0.0, 20.0), Vec3::ZERO, Vec3::Z, std::f64::consts::PI));
     let before = digest(&doc);
@@ -5565,13 +5610,16 @@ fn round_of_every_edge(doc: &mut Document, body: &kernel::Body, radius: &str) ->
     doc.add_feature(kind, None).unwrap()
 }
 
-/// With "Certify geometry" off a refused feature is run again certified, and that run's refusal
-/// is the one reported. A live preview shows the fast run's refusal instead (T-4536: the second
-/// run doubled every refused preview, on every edge picked and every radius typed), and keeps it
-/// out of the cache its copies share, so the feature's OK on the design still runs it certified.
+/// With "Certify geometry" off a feature that fails is run again certified, and that run's result
+/// is the one reported, unless the failure is one the proofs cannot change: a round too large for
+/// the faces beside its edges is refused from the fit's exact geometry, so the certified run
+/// refused it again word for word and doubled the refusal's time (fillet audit of 2026-12-04).
+/// It is reported as the fast run gives it. A live preview shows the fast run's refusal too
+/// (T-4536), and since nothing would run it again it is the feature's result, cached as any
+/// other: the feature's OK on the design reads it from the cache the preview shares.
 /// The round is the one of [`a_refused_round_that_names_no_radius_to_try_does_not_search_for_one`].
 #[test]
-fn a_preview_shows_the_fast_refusal_and_leaves_the_certified_run_to_ok() {
+fn a_round_too_large_is_refused_once_with_certify_geometry_off() {
     kernel::rigor::following_designs(|| {
         let mut doc = Document::new("ball-trimmed block");
         block(&mut doc, "Part", Vec3::new(-30.0, -20.0, 0.0), [60.0, 40.0, 25.0]);
@@ -5595,18 +5643,24 @@ fn a_preview_shows_the_fast_refusal_and_leaves_the_certified_run_to_ok() {
             edge_radii: Vec::new(),
         };
         let fillet = doc.add_feature(kind, None).unwrap();
+        // Evaluated apart from the preview (no shared cache): the fast run alone.
+        let mut apart = Model::new();
+        let work = counted(|| apart.evaluate(&doc));
+        let error = apart.result(fillet).and_then(|r| r.error.clone()).unwrap_or_default();
+        assert!(error.contains("larger than the faces beside its edges allow"), "{error}");
+        assert_eq!(work.blends, 1, "no certified run of a round too large: {work:?}");
         // The preview, on a copy sharing the model's cache: the fast run alone.
         let mut preview = model.clone();
         preview.set_preview(true);
         let work = counted(|| preview.evaluate(&doc));
-        let error = preview.result(fillet).and_then(|r| r.error.clone()).unwrap_or_default();
-        assert!(error.contains("larger than the faces beside its edges allow"), "{error}");
+        let shown = preview.result(fillet).and_then(|r| r.error.clone()).unwrap_or_default();
+        assert_eq!(shown, error);
         assert_eq!(work.blends, 1, "the preview runs the round once: {work:?}");
-        // OK: not taken from the preview's cache, the fast run and the certified run.
+        // OK: the preview's refusal, from the cache.
         let work = counted(|| model.evaluate(&doc));
-        let error = model.result(fillet).and_then(|r| r.error.clone()).unwrap_or_default();
-        assert!(error.contains("larger than the faces beside its edges allow"), "{error}");
-        assert_eq!(work.blends, 2, "OK runs the refused round again certified: {work:?}");
+        let ok = model.result(fillet).and_then(|r| r.error.clone()).unwrap_or_default();
+        assert_eq!(ok, error);
+        assert_eq!(work.blends, 0, "OK takes the preview's refusal: {work:?}");
     });
 }
 
@@ -7376,15 +7430,19 @@ fn captured_face_anchor_and_sketch_link_digests_stay_invariant_across_rigid_moti
     assert!(initial.moved <= extras.len() + 2, "unexpected frame body transforms: {initial:?}");
 
     let tracked = [anchored_sketch, anchored_plane, pinned_link_sketch, housing_cut];
-    let digests_before: Vec<u64> =
-        tracked.iter().map(|&id| placement_digest(&doc, doc.feature(id).unwrap(), Some(&model.state_before(id)))).collect();
+    let digests_before: Vec<u64> = tracked
+        .iter()
+        .map(|&id| placement_digest(&doc, doc.feature(id).unwrap(), Some(&model.state_before(id)), &super::FeatureComponents::new(&doc)))
+        .collect();
     let state_before = model.state();
 
     // Rigidly translate Cap along Z (simulating a slider `joint.drive` stroke).
     for stroke in [-20.0_f64, -100.0, -250.0, 0.0] {
         place(&mut doc, cap, rigid(Vec3::new(0.0, 0.0, stroke), Vec3::ZERO, Vec3::Z, 0.0));
-        let digests_after: Vec<u64> =
-            tracked.iter().map(|&id| placement_digest(&doc, doc.feature(id).unwrap(), Some(&model.state_before(id)))).collect();
+        let digests_after: Vec<u64> = tracked
+            .iter()
+            .map(|&id| placement_digest(&doc, doc.feature(id).unwrap(), Some(&model.state_before(id)), &super::FeatureComponents::new(&doc)))
+            .collect();
         assert_eq!(digests_after, digests_before, "rigid stroke {stroke} must not change captured placement digests");
         let work = counted(|| model.evaluate(&doc));
         assert_eq!(model.last_recomputed, 0, "rigid stroke {stroke} must recompute zero features");
@@ -7395,8 +7453,18 @@ fn captured_face_anchor_and_sketch_link_digests_stay_invariant_across_rigid_moti
     // Breaking Cap's occurrence path must still invalidate the captured face anchor and fail cleanly.
     let mut broken = doc.clone();
     broken.occurrences.retain(|o| o.component != cap);
-    let broken_sketch_digest = placement_digest(&broken, broken.feature(anchored_sketch).unwrap(), Some(&model.state_before(anchored_sketch)));
-    let broken_plane_digest = placement_digest(&broken, broken.feature(anchored_plane).unwrap(), Some(&model.state_before(anchored_plane)));
+    let broken_sketch_digest = placement_digest(
+        &broken,
+        broken.feature(anchored_sketch).unwrap(),
+        Some(&model.state_before(anchored_sketch)),
+        &super::FeatureComponents::new(&broken),
+    );
+    let broken_plane_digest = placement_digest(
+        &broken,
+        broken.feature(anchored_plane).unwrap(),
+        Some(&model.state_before(anchored_plane)),
+        &super::FeatureComponents::new(&broken),
+    );
     assert_ne!(broken_sketch_digest, digests_before[0], "missing source occurrence must invalidate captured sketch anchor");
     assert_ne!(broken_plane_digest, digests_before[1], "missing source occurrence must invalidate captured plane anchor");
     let mut broken_model = model.clone();
@@ -7411,9 +7479,19 @@ fn captured_face_anchor_and_sketch_link_digests_stay_invariant_across_rigid_moti
     }
     let mut legacy_model = Model::new();
     legacy_model.evaluate(&legacy);
-    let legacy_before = placement_digest(&legacy, legacy.feature(anchored_sketch).unwrap(), Some(&legacy_model.state_before(anchored_sketch)));
+    let legacy_before = placement_digest(
+        &legacy,
+        legacy.feature(anchored_sketch).unwrap(),
+        Some(&legacy_model.state_before(anchored_sketch)),
+        &super::FeatureComponents::new(&legacy),
+    );
     place(&mut legacy, cap, rigid(Vec3::new(0.0, 0.0, -50.0), Vec3::ZERO, Vec3::Z, 0.0));
-    let legacy_after = placement_digest(&legacy, legacy.feature(anchored_sketch).unwrap(), Some(&legacy_model.state_before(anchored_sketch)));
+    let legacy_after = placement_digest(
+        &legacy,
+        legacy.feature(anchored_sketch).unwrap(),
+        Some(&legacy_model.state_before(anchored_sketch)),
+        &super::FeatureComponents::new(&legacy),
+    );
     assert_ne!(legacy_after, legacy_before, "uncaptured legacy FaceAnchor must stay live across motion");
 }
 
@@ -7469,7 +7547,8 @@ fn pinned_sketch_under_face_offset_is_not_read_through_its_live_component() {
     let unpinned = offset_sketch(false, "UnpinnedOffset", &mut doc);
     model.evaluate(&doc);
 
-    let digest = |doc: &Document, id: u64| placement_digest(doc, doc.feature(id).unwrap(), Some(&model.state_before(id)));
+    let digest =
+        |doc: &Document, id: u64| placement_digest(doc, doc.feature(id).unwrap(), Some(&model.state_before(id)), &super::FeatureComponents::new(doc));
     let (pinned_before, unpinned_before) = (digest(&doc, pinned), digest(&doc, unpinned));
     place(&mut doc, cap, rigid(Vec3::new(0.0, 0.0, -30.0), Vec3::ZERO, Vec3::Z, 0.0));
     assert_eq!(digest(&doc, pinned), pinned_before, "moving the pinned sketch's component must not rebuild the offset");
@@ -7774,7 +7853,7 @@ fn eval_key_distinguishes_threads_components_and_body_names() {
         let comps = super::ComponentDigests::of(doc);
         let constructions = super::construction_indices(doc);
         let f = doc.feature(cut_id).unwrap();
-        let fp = super::chain_fingerprint(doc, &vals, f, 0, false, &steps, Some(st), &constructions);
+        let fp = super::chain_fingerprint(doc, &vals, f, 0, false, &steps, Some(st), &constructions, &super::FeatureComponents::new(doc));
         let k = super::EvalKey::new(doc, &vals, f, fp, 11, 22, st, &steps, &constructions, &comps);
         (k.reads.map(|(h, _)| h).unwrap(), k.relative.unwrap())
     };
@@ -10808,7 +10887,7 @@ fn same_component_planar_path_sketch_has_zero_placement_digest_and_preserves_cac
 
     let st = model.state();
     let f = doc.feature(sw).unwrap();
-    assert_eq!(placement_digest(&doc, f, Some(&st)), 0);
+    assert_eq!(placement_digest(&doc, f, Some(&st), &super::FeatureComponents::new(&doc)), 0);
 
     place(&mut doc, c1, rigid(Vec3::new(10.0, 0.0, 0.0), Vec3::ZERO, Vec3::Z, 0.4));
     model.evaluate(&doc);
@@ -11891,6 +11970,280 @@ fn through_all_extrude_with_explicit_targets_reuses_cache_when_unrelated_body_ch
     model.evaluate(&doc);
     assert_eq!((model.last_recomputed, model.last_restored), (3, 1), "pattern rebuilds when target changes");
     assert!((volume(&model, "Block") - (30.0 * 30.0 * 20.0 - 2.0 * 6.0 * 10.0 * 30.0)).abs() < 1e-4);
+}
+
+#[test]
+fn a_walk_maps_the_timeline_once_however_many_features_read_bodies() {
+    // Every cut reads where the bodies of its part are placed, and finds a body's part through the
+    // feature that made it. Mapping the timeline for each cut made an evaluation of a large
+    // assembly cost its features squared, even with every feature taken from the cache.
+    let maps = |blocks: usize| {
+        let mut doc = Document::new("blocks");
+        blocks_with_cuts(&mut doc, 0, blocks, blocks);
+        let mut model = Model::new();
+        model.evaluate(&doc);
+        assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results.iter().find(|r| r.error.is_some()));
+        let work = counted(|| model.evaluate(&doc));
+        assert_eq!(model.last_recomputed, 0);
+        work.feature_maps
+    };
+    let (few, many) = (maps(4), maps(24));
+    assert!(few >= 1, "the cuts found no body's part through its feature");
+    assert_eq!(few, many, "the timeline was mapped {few} times for 4 cuts, {many} for 24");
+}
+
+/// A hole drilled at a position reads only the bodies near its axis line: an edit of a body far
+/// from it does not drill it again, while moving that body onto the axis does, and both give what
+/// a cold evaluation gives. With its position's face name stored (as the command stores it) too.
+/// (The plate is the largest body: the hole's tolerances follow the largest body's size.)
+#[test]
+fn a_hole_is_not_drilled_again_for_an_edit_of_a_body_off_its_axis() {
+    for named in [false, true] {
+        let mut doc = Document::new("hole off axis");
+        doc.set_param("bx", "100 mm", None, None).unwrap();
+        doc.set_param("bh", "6 mm", None, None).unwrap();
+        let plate = doc
+            .add_feature(
+                FeatureKind::Box {
+                    corner: point_expr(Vec3::ZERO),
+                    length: "40".into(),
+                    width: "40".into(),
+                    height: "6".into(),
+                    operation: Operation::NewBody,
+                    centred: false,
+                    turn: None,
+                },
+                Some("Plate"),
+            )
+            .unwrap();
+        doc.feature_mut(plate).unwrap().body_names = vec!["Plate".into()];
+        let other = doc
+            .add_feature(
+                FeatureKind::Box {
+                    corner: [crate::Expr::from("bx"), crate::Expr::from("0"), crate::Expr::from("-20")],
+                    length: "20".into(),
+                    width: "20".into(),
+                    height: "bh".into(),
+                    operation: Operation::NewBody,
+                    centred: false,
+                    turn: None,
+                },
+                Some("Other"),
+            )
+            .unwrap();
+        doc.feature_mut(other).unwrap().body_names = vec!["Other".into()];
+        let kind = hole(Vec3::new(10.0, 10.0, 6.0), Vec3::new(0.0, 0.0, -1.0), 3.0);
+        let names = if named {
+            let mut seed = Model::new();
+            seed.evaluate(&doc);
+            let names = face_point_names(&doc, &seed.state(), &kind, 0).unwrap();
+            assert!(names.iter().any(|n| !n.is_empty()), "{names:?}");
+            names
+        } else {
+            Vec::new()
+        };
+        let hole_f = doc.add_feature(kind, Some("Hole1")).unwrap();
+        doc.feature_mut(hole_f).unwrap().face_names = names;
+        let mut model = Model::new();
+        model.evaluate(&doc);
+        assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results);
+        // Far from the axis: only the edited body is built again and the hole is taken from the
+        // cache (the plate, before the edit, is neither recomputed nor counted as restored).
+        doc.set_param("bh", "8 mm", None, None).unwrap();
+        model.evaluate(&doc);
+        assert!(model.results.iter().all(|r| r.error.is_none()));
+        assert_eq!((model.last_recomputed, model.last_restored), (1, 1), "named: {named}");
+        assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold_model(&doc)), "named: {named}");
+        // Under the hole, which drills through all: the hole cuts it too.
+        doc.set_param("bx", "0 mm", None, None).unwrap();
+        model.evaluate(&doc);
+        assert!(model.results.iter().all(|r| r.error.is_none()));
+        assert_eq!(model.last_recomputed, 2, "named: {named}");
+        let cold = cold_model(&doc);
+        assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold), "named: {named}");
+        let volume = |m: &Model| kernel::measure(&m.state().body("Other").unwrap().body).unwrap().volume;
+        assert!(volume(&model) < 20.0 * 20.0 * 8.0 - 1.0, "the moved body is drilled: {}", volume(&model));
+        // And back off the axis.
+        doc.set_param("bx", "100 mm", None, None).unwrap();
+        model.evaluate(&doc);
+        assert_eq!(full_eval_snapshot(&model), full_eval_snapshot(&cold_model(&doc)), "named: {named}");
+    }
+}
+
+/// An import's result stays cached while its feature is in the design, whatever the byte budget
+/// of the other changes drops (a design whose imported parts hold more than that budget parsed
+/// some of their STEP text again on every replay); an edited import's earlier result and a
+/// deleted import's result go back to the bounded changes.
+#[test]
+fn imports_stay_cached_while_their_feature_is_in_the_design() {
+    use super::{CachedEval, Change, EvalCache, ImportChange};
+    let import = |n: usize| CachedEval {
+        error: None,
+        error_code: None,
+        warning: None,
+        import_report: None,
+        repair: None,
+        lost_projections: None,
+        ms: 1.0,
+        state: Change::Import(ImportChange {
+            bodies: Arc::from(Vec::new()),
+            threads: Arc::from(Vec::new()),
+            blocked: Arc::from(vec![format!("b{n}")]),
+        }),
+    };
+    let mut c = EvalCache::default();
+    c.changes.budget = 1;
+    c.pin_import(7, 70, import(0), 1 << 30);
+    for k in 0..100u64 {
+        c.changes.put(1000 + k, import(k as usize), 1 << 20, 0.0);
+    }
+    assert!(c.change(70).is_some(), "the pinned import survives a full change budget");
+    assert_eq!(c.pinned_imports(), (1, 1 << 30));
+    c.pin_import(7, 71, import(1), 10);
+    assert_eq!(c.pinned_imports(), (1, 10), "one entry per import feature");
+    assert!(c.change(71).is_some());
+    c.unpin_imports_except(&std::collections::HashSet::from([7]));
+    assert_eq!(c.pinned_imports().0, 1, "a live feature keeps its import");
+    c.unpin_imports_except(&std::collections::HashSet::new());
+    assert_eq!(c.pinned_imports().0, 0, "a deleted feature's import is let go");
+}
+
+/// What an evaluation ahead keeps for the run after it is bounded by bytes as well as by count:
+/// the first result is always kept, then nothing past the byte budget.
+#[test]
+fn kept_results_are_bounded_by_bytes() {
+    use super::CachedEval;
+    let e = CachedEval {
+        error: None,
+        error_code: None,
+        warning: None,
+        import_report: None,
+        repair: None,
+        lost_projections: None,
+        ms: 1.0,
+        state: Arc::new(ModelState::default()),
+    };
+    let kept = KeptResults::default();
+    kept.put(1, &e, super::kept_bytes() + 1);
+    assert_eq!(kept.len(), 1, "the first result is always kept");
+    kept.put(2, &e, 1);
+    assert_eq!(kept.len(), 1, "nothing past the byte budget");
+    kept.put(1, &e, 5);
+    assert_eq!((kept.len(), kept.bytes()), (1, 5), "a result kept again is charged anew");
+    kept.put(2, &e, 1);
+    assert_eq!((kept.len(), kept.bytes()), (2, 6));
+}
+
+/// Imported parts that together hold more than the byte budget of cached changes are not parsed
+/// again when an earlier feature is edited: each import's result is held for its feature (the
+/// design this was found on held 451 MB of imported parts, and every edit before them replayed
+/// half of them from their STEP text). Without the hold, the same budget drops them.
+#[test]
+fn an_edit_before_large_imports_does_not_read_them_again() {
+    let mut doc = Document::new("imports past the change budget");
+    doc.set_param("h", "6 mm", None, None).unwrap();
+    let plate = doc
+        .add_feature(
+            FeatureKind::Box {
+                corner: point_expr(Vec3::new(0.0, -40.0, 0.0)),
+                length: "20".into(),
+                width: "20".into(),
+                height: "h".into(),
+                operation: Operation::NewBody,
+                centred: false,
+                turn: None,
+            },
+            Some("Plate"),
+        )
+        .unwrap();
+    doc.feature_mut(plate).unwrap().body_names = vec!["Plate".into()];
+    let mut parts = Vec::new();
+    for (i, part) in ["PartA", "PartB", "PartC"].into_iter().enumerate() {
+        parts.push(add_imported_part(&mut doc, part, &format!("Block{i}"), 20.0 * i as f64, 10.0).0);
+    }
+    let mut model = Model::new();
+    model.evaluate(&doc);
+    assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results);
+    assert_eq!(model.cache.lock().unwrap().pinned_imports().0, 3);
+    // As if the imports held more than the budgets: every other change and state gives way.
+    let shrink = |m: &Model| {
+        let mut c = m.cache.lock().unwrap();
+        c.changes.budget = 1;
+        c.set_budget(1);
+        c.forget_states();
+    };
+    shrink(&model);
+    for h in ["7 mm", "8 mm", "9 mm"] {
+        doc.set_param("h", h, None, None).unwrap();
+        shrink(&model);
+        let work = counted(|| model.evaluate(&doc));
+        assert!(model.results.iter().all(|r| r.error.is_none()));
+        assert_eq!((model.last_recomputed, model.last_restored), (1, 3), "only the plate is built again ({h}): {work:?}");
+        assert_eq!(work.imports_read, 0, "{work:?}");
+        let mut fresh = Model::new();
+        fresh.evaluate(&doc);
+        assert_eq!(import_snapshot(&model), import_snapshot(&fresh), "the held imports replay as a fresh evaluation builds them");
+    }
+    // Results the budget dropped are built again, and held again.
+    model.cache.lock().unwrap().unpin_imports_except(&std::collections::HashSet::new());
+    model.cache.lock().unwrap().changes = super::Store::new(1);
+    doc.set_param("h", "10 mm", None, None).unwrap();
+    shrink(&model);
+    model.evaluate(&doc);
+    assert!(model.last_recomputed >= 2, "the evaluation pins them again: {}", model.last_recomputed);
+    // A deleted import's result is let go at the next evaluation.
+    doc.remove_component_tree(*parts.last().unwrap()).unwrap();
+    model.evaluate(&doc);
+    assert_eq!(model.cache.lock().unwrap().pinned_imports().0, 2);
+}
+
+/// Inserting a part reads its own file and no other (#26726). An insert files the new bodies
+/// under their component (`body_components`), which every feature reads, so the parts inserted
+/// before are evaluated in a new context. Their imports are held for their features and reused
+/// there; the work done in parallel ahead of the timeline looked only among the other cached
+/// changes, read every earlier part's file again, and each insert took longer than the one
+/// before. A part whose component has a feature after its import is evaluated ahead as a chain
+/// of its own: there only the new part, which nothing holds yet, reads its file.
+#[test]
+fn inserting_a_part_reads_only_its_own_file() {
+    for with_feature in [false, true] {
+        let mut doc = Document::new("inserted parts");
+        let mut model = Model::new();
+        for i in 0..6 {
+            let x = 20.0 * i as f64;
+            let body = format!("Block{i}");
+            let (comp, _) = add_imported_part(&mut doc, &format!("Part{i}"), &body, x, 10.0);
+            doc.body_components.insert(body, comp);
+            if with_feature {
+                let corner = point_expr(Vec3::new(x, 30.0, 0.0));
+                let kind = FeatureKind::Box {
+                    corner,
+                    length: "5".into(),
+                    width: "5".into(),
+                    height: "5".into(),
+                    operation: Operation::NewBody,
+                    centred: false,
+                    turn: None,
+                };
+                let id = doc.add_feature(kind, None).unwrap();
+                let f = doc.feature_mut(id).unwrap();
+                f.component = comp;
+                f.body_names = vec![format!("Peg{i}")];
+                doc.body_components.insert(format!("Peg{i}"), comp);
+            }
+            let (_, work) = measure(|| model.evaluate(&doc));
+            assert!(model.results.iter().all(|r| r.error.is_none()), "{:?}", model.results);
+            assert_eq!(model.state().bodies.len(), (i + 1) * (1 + usize::from(with_feature)));
+            assert_eq!(model.cache.lock().unwrap().pinned_imports().0, i + 1);
+            // Two parts with a feature each are the fewest evaluated ahead as chains; with one core
+            // (or on wasm) nothing is evaluated ahead and the timeline reads the new file itself.
+            let ahead = usize::from(with_feature && i > 0 && super::parallel::available_cores() > 1);
+            assert_eq!((work.imports_read, work.imports_prefetched), (1, ahead), "insert {i} (feature {with_feature}): {work:?}");
+        }
+        let mut fresh = Model::new();
+        fresh.evaluate(&doc);
+        assert_eq!(import_snapshot(&model), import_snapshot(&fresh), "feature {with_feature}");
+    }
 }
 
 /// Appending a sketch on a face and projecting one edge of another body must not scan every

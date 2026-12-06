@@ -19,6 +19,7 @@ pub mod control_auth;
 pub mod control_pending;
 pub mod cosmetic_threads;
 pub mod crash;
+pub mod crash_share;
 #[cfg(not(target_arch = "wasm32"))]
 mod crash_symbols;
 pub mod drawing_balloon_paper;
@@ -1206,6 +1207,13 @@ pub struct Session {
     /// A design's refresh shows its results without waiting for the SMLib checks of its last
     /// features ([`Session::set_background_checks`]). Never a copy's.
     background_checks: bool,
+    /// `timeline.edit` leaves the design to be evaluated with the edits after it
+    /// ([`Session::set_defer_edit_refreshes`]): a batch's run of edits evaluates once.
+    defer_edit_refresh: bool,
+    /// The features edits changed without evaluating the design (in the order edited), and
+    /// whether the model is still older than the design they left.
+    deferred_edits: Vec<u64>,
+    deferred_dirty: bool,
     world_cache: std::sync::Mutex<Option<WorldCache>>,
     overhang_plate: std::sync::Mutex<Option<view::OverhangPlate>>,
     /// The design the joints were last solved for, as the solve left it, and the model it read
@@ -1819,6 +1827,9 @@ impl Session {
             stop: Default::default(),
             is_copy: false,
             background_checks: false,
+            defer_edit_refresh: false,
+            deferred_edits: Vec::new(),
+            deferred_dirty: false,
             saved: doc.clone(),
             forms_prototype: None,
             doc,
@@ -2834,6 +2845,7 @@ impl Session {
 
     pub fn refresh(&mut self) {
         self.sketch_finish_pending = false;
+        self.deferred_dirty = false;
         let token_current = self.design_token_is_current();
         let _ = self.refresh_with_joint_report(false);
         if token_current {
@@ -2847,6 +2859,47 @@ impl Session {
     /// (the default: scripts, the CLI, agents' commands and tests), a refresh waits for them.
     pub fn set_background_checks(&mut self, on: bool) {
         self.background_checks = on;
+    }
+
+    /// Let `timeline.edit` change the design without evaluating it, for a run of edits a batch
+    /// evaluates once: the last edit of the run, sent with this off, evaluates the design and
+    /// fails if any edit of the run left its feature failing. An edit whose picks read the model
+    /// (or of a feature that reads it throughout) evaluates the edits before it first, and so
+    /// does any other command. Off by default.
+    pub fn set_defer_edit_refreshes(&mut self, on: bool) {
+        self.defer_edit_refresh = on;
+    }
+
+    /// Whether `timeline.edit` leaves the design to be evaluated later ([`Session::set_defer_edit_refreshes`]).
+    pub fn defers_edit_refresh(&self) -> bool {
+        self.defer_edit_refresh
+    }
+
+    /// An edit changed feature `id` and left the design to be evaluated later.
+    pub(crate) fn defer_edit(&mut self, id: u64) {
+        if !self.deferred_edits.contains(&id) {
+            self.deferred_edits.push(id);
+        }
+        self.deferred_dirty = true;
+    }
+
+    /// Evaluate the design deferred edits left, before something reads the model.
+    pub(crate) fn flush_deferred_edits(&mut self) {
+        if self.deferred_dirty {
+            self.refresh();
+        }
+    }
+
+    /// After the design was evaluated: the first feature a deferred edit changed that now fails,
+    /// with its error. Forgets the deferred edits.
+    pub(crate) fn take_deferred_edit_error(&mut self) -> Option<String> {
+        let edited = std::mem::take(&mut self.deferred_edits);
+        edited.into_iter().find_map(|id| {
+            let r = self.model.result(id)?;
+            let e = r.error.clone()?;
+            let name = self.doc.feature(id).map_or_else(|| format!("feature {id}"), |f| f.name.clone());
+            Some(format!("{name}: {e}"))
+        })
     }
 
     /// Whether refreshes leave their last features' checks running ([`Session::set_background_checks`]).
@@ -3196,7 +3249,8 @@ impl Session {
             self.revision += 1;
             return;
         }
-        if !self.already_refreshed() {
+        // A deferred edit leaves the design for the last edit of its run to evaluate.
+        if !self.already_refreshed() && !self.deferred_dirty {
             self.refresh();
         }
     }
@@ -3622,8 +3676,8 @@ impl Session {
         }
     }
 
-    /// Only persistent render intent, part properties, appearances, the browser's groups or drawings
-    /// changed. Never evaluate or clear a stale model here.
+    /// Only persistent render intent, part properties, appearances, the browser's groups, drawings
+    /// or sketches' own colours changed. Never evaluate or clear a stale model here.
     fn render_only_change(&self, before: &Snapshot) -> bool {
         self.active_sketch == before.active_sketch
             && self.sketching_view == before.sketching_view
@@ -3634,7 +3688,8 @@ impl Session {
                 || self.doc.differs_only_in_part_properties(&before.doc)
                 || self.doc.differs_only_in_appearance(&before.doc)
                 || self.doc.differs_only_in_browser(&before.doc)
-                || self.doc.differs_only_in_drawings(&before.doc))
+                || self.doc.differs_only_in_drawings(&before.doc)
+                || self.doc.differs_only_in_sketch_colors(&before.doc))
     }
 
     /// Only what is hidden or shown changed (`browser.visibility`): the document and the model
@@ -4046,6 +4101,11 @@ impl Session {
             return Err(refusal);
         }
         self.check_command(spec, params)?;
+        // Only edits run on a design deferred edits left unevaluated.
+        if spec.id != "timeline.edit" {
+            self.flush_deferred_edits();
+            self.deferred_edits.clear();
+        }
         // Before an open edit is finished for it: a refused sheet sketch leaves the model's open.
         cmd::refuse_outside_drawing(self, spec)?;
         self.note_edit_entry(spec, params);
@@ -4387,7 +4447,7 @@ impl Session {
                         self.redo.retain(|step| step.part != part);
                         self.trim_step_evaluations();
                     }
-                    let pin = outermost && live_edit.is_none() && !render_only;
+                    let pin = outermost && live_edit.is_none() && !render_only && !self.deferred_dirty;
                     match live_edit {
                         Some(edit) => {
                             let sketch = edit.sketch;
@@ -4770,6 +4830,9 @@ impl Session {
             is_copy: true,
             forms_prototype: self.forms_prototype.clone(),
             background_checks: false,
+            defer_edit_refresh: false,
+            deferred_edits: Vec::new(),
+            deferred_dirty: false,
             doc: self.doc.clone(),
             model: self.model.clone(),
             undo: Vec::new(),
@@ -4923,6 +4986,12 @@ impl Session {
     /// window.
     pub fn scratch_as_shown(&self) -> Session {
         Session { drawing_scenes: self.drawing_scenes.shown_copy(self.open_drawing), ..self.scratch() }
+    }
+
+    /// [`Session::scratch`], with the open drawing's view boxes as its page last drew them: the copy a
+    /// dimension's preview is added on, so it keeps off the other views as its sheet will.
+    pub(crate) fn scratch_for_preview(&self) -> Session {
+        Session { drawing_scenes: self.drawing_scenes.boxes_copy(), ..self.scratch() }
     }
 
     /// Evaluate a feature dialog's complete transaction, including the dependent timeline.
@@ -5706,7 +5775,12 @@ impl Session {
             if let Some(step) = step {
                 step.store(i + 1, std::sync::atomic::Ordering::Relaxed);
             }
-            let r = self.execute(id, params)?;
+            // A run of edits evaluates once, as a window's batch runs it.
+            let edit = |c: Option<&(String, Value)>| c.and_then(|(c, _)| find_command(c)).is_some_and(|spec| spec.id == "timeline.edit");
+            self.set_defer_edit_refreshes(edit(commands.get(i)) && edit(commands.get(i + 1)));
+            let r = self.execute(id, params);
+            self.set_defer_edit_refreshes(false);
+            let r = r?;
             replies.push(r.clone());
             if id == "timeline.redefine"
                 && let Some(fid) = r.get("feature").and_then(Value::as_u64)
@@ -6123,6 +6197,7 @@ fn same_but_features(a: &Document, b: &Document) -> bool {
         frame_profiles,
         frame_profiles_issued,
         parts,
+        gears,
         links,
         configs,
         favorites,
@@ -6180,6 +6255,7 @@ fn same_but_features(a: &Document, b: &Document) -> bool {
         && *frame_profiles == b.frame_profiles
         && *frame_profiles_issued == b.frame_profiles_issued
         && *parts == b.parts
+        && *gears == b.gears
         && *links == b.links
         && *configs == b.configs
         && *favorites == b.favorites
