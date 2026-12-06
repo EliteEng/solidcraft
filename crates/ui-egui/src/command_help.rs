@@ -154,6 +154,7 @@ pub const DOCUMENTED: &[&str] = &[
     "mesh.section_stack",
     "motion.study",
     "motion.trace",
+    "note.add",
     "occurrence.ground",
     "occurrence.move",
     "panel.activate",
