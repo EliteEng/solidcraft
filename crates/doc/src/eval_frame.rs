@@ -3023,7 +3023,9 @@ pub(super) fn members_at(doc: &Document, st: &ModelState, f: &Feature, bodies: &
                 if best.as_ref().is_some_and(|(len, _)| *len >= n.len()) {
                     continue;
                 }
-                let x = [rest.to_string(), unnumbered(rest)].into_iter().find_map(|x| named.iter().enumerate().find(|(k, m)| *k != l && **m == x).map(|(k, _)| k));
+                let x = [rest.to_string(), unnumbered(rest)]
+                    .into_iter()
+                    .find_map(|x| named.iter().enumerate().find(|(k, m)| *k != l && **m == x).map(|(k, _)| k));
                 if let (Some(id), Some(xid)) = (ids.get(l), x.and_then(|k| ids.get(k))) {
                     best = Some((n.len(), format!("{id}>{xid}")));
                 }
