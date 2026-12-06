@@ -368,7 +368,7 @@ fn fitting_offset(s: &Session, d: &Drawing, dimension: &Dimension, resolved: &Re
     let on = crate::drawing_view::view_on_sheet(s, d, dimension.view, true, cmd).ok()?;
     let fonts = PaperFonts::new(&d.font, &d.language, false);
     let fits = |dimension: &Dimension| {
-        let paper = paper_group(dimension, resolved, &on.frame, on.rotation, on.line_group, &fonts, Default::default())?;
+        let paper = paper_group(dimension, resolved, &on.frame, on.rotation, on.line_group, &fonts, d.dimension_text_mm(), Default::default())?;
         let bounds = crate::drawing_scene::group_bounds(&paper.group, &paper.fonts);
         if paper.pending || bounds.is_empty() {
             return None;
