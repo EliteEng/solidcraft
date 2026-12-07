@@ -117,6 +117,11 @@ pub struct DrawingSetParams {
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<f64>")]
     pub dimension_text_mm: Option<Option<f64>>,
+    /// How many decimals a new dimension or hole callout shows when it isn't given its own, 0 to 6;
+    /// null: 2. Dimensions already on the drawing keep theirs.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<u8>")]
+    pub dimension_decimals: Option<Option<u8>>,
     /// How a dimension writes its length: `decimal`, or `fractional_inch` (where the unit is the inch).
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "String")]

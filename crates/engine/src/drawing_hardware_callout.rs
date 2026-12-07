@@ -4,7 +4,7 @@
 //! none when the hole is lost, so the note keeps its saved text and draws no leader there.
 
 use solidcraft_doc::drawing::hardware_callout::{self, HardwareRef};
-use solidcraft_doc::drawing::hole_callout::{DEFAULT_DECIMALS, TextStyle};
+use solidcraft_doc::drawing::hole_callout::TextStyle;
 use solidcraft_doc::drawing::note::Note;
 use solidcraft_doc::drawing::{Drawing, Units};
 use solidcraft_doc::expr;
@@ -19,7 +19,7 @@ pub(crate) fn style(s: &Session, d: &Drawing) -> TextStyle {
         Units::Fixed { unit } => unit.clone(),
         _ => expr::length_unit_or_mm(&s.doc.units).to_string(),
     };
-    TextStyle { units, decimals: DEFAULT_DECIMALS, language: d.language.clone(), count: Default::default() }
+    TextStyle { units, decimals: d.dimension_decimals(), language: d.language.clone(), count: Default::default() }
 }
 
 /// What `note` says now when it reads a hardware hole that is still there, in the drawing's fixed unit

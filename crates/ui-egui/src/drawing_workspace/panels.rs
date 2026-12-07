@@ -1230,6 +1230,22 @@ fn drawing_style_fields(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing
         context.data_mut(|data| data.insert_temp(text_id, text));
     }
 
+    // How many decimals new dimensions and hole callouts show; those already placed keep theirs.
+    let labels = ["0", "1", "2", "3", "4", "5", "6"];
+    let current = usize::from(drawing.dimension_decimals()).min(labels.len() - 1);
+    let mut chosen_decimals = current;
+    let response =
+        ui_kit::choice_row(ui, tr("ui.drawing_panel.dimension_decimals"), "drawing:settings:dimension_decimals", &mut chosen_decimals, &labels);
+    crate::scenario::publish_target("drawing:settings:dimension_decimals", response.rect);
+    ui_kit::below_row_control(ui, tr("ui.drawing_panel.dimension_decimals"), ui.available_width(), |ui| {
+        settings_note(ui, "ui.drawing_panel.dimension_decimals_help")
+    });
+    if chosen_decimals != current
+        && let Err(error) = app.run("drawing.set", json!({"dimension_decimals": chosen_decimals}))
+    {
+        app.set_status(error, true);
+    }
+
     table_style_fields(app, ui, drawing, sheet);
     title_block_lines(app, ui, sheet);
 

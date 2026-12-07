@@ -4498,3 +4498,41 @@ fn dimensions_follow_greek_mu_drawing_units_across_templates_undo_and_reopen() {
     assert_eq!(run(&mut opened, "drawing.inspect", json!({}))["units"], json!({"fixed": {"unit": "\u{3bc}m"}}));
     assert_texts(&mut opened, "25400.00", "L = 25400.00", "Ø6000.00", "2× Ø6000.00 THRU");
 }
+
+/// A drawing's default decimals for new dimensions: 2 until it chooses another, from 0 to 6. Chosen
+/// as 0, the plate's width added again reads "80" while the five already placed keep their 2
+/// decimals; a dimension given its own decimals keeps them. A template saved from the drawing
+/// carries the choice to a drawing made from it. Out of range is refused and changes nothing, and
+/// null brings back 2.
+#[test]
+fn a_drawing_chooses_the_decimals_of_its_new_dimensions() {
+    let (mut s, _, five) = plate_with_five();
+    let view = five[2]["view"].clone();
+    let width = json!({"faces": {"a": [50, 0, 10], "b": [50, 80, 10]}});
+    assert_eq!(run(&mut s, "drawing.inspect", json!({}))["dimension_decimals"], json!(2));
+    run(&mut s, "drawing.set", json!({"dimension_decimals": 0}));
+    assert_eq!(s.drawing("test").unwrap().dimension_decimals, Some(0));
+    let added = run(&mut s, ADD, json!({"view": view, "kind": width, "offset_mm": 25}));
+    assert_eq!((&added["record"]["decimals"], &added["text"]), (&json!(0), &json!("80")), "{added}");
+    read_as(&mut s, &five, PLATE);
+    let own = run(&mut s, ADD, json!({"view": view, "kind": width, "offset_mm": 35, "decimals": 3}));
+    assert_eq!((&own["record"]["decimals"], &own["text"]), (&json!(3), &json!("80.000")), "{own}");
+
+    let first = ids::encode(s.drawing("test").unwrap().id);
+    let folder = crate::tests::Folder::new("dimension-decimals-template");
+    let path = folder.path("zero.scdwgt");
+    run(&mut s, "drawing.template.save", json!({"path": path}));
+    run(&mut s, "drawing.create", json!({"name": "from template", "template": path}));
+    let made = s.drawing("test").unwrap();
+    assert_eq!((made.name.as_str(), made.dimension_decimals), ("from template", Some(0)));
+    run(&mut s, "drawing.open", json!({"drawing": first}));
+
+    for wrong in [json!(7), json!(-1), json!(1.5)] {
+        assert!(s.execute("drawing.set", &json!({"dimension_decimals": wrong})).is_err(), "{wrong}");
+    }
+    assert_eq!(s.drawing("test").unwrap().dimension_decimals, Some(0));
+    run(&mut s, "drawing.set", json!({"dimension_decimals": null}));
+    assert_eq!(s.drawing("test").unwrap().dimension_decimals, None);
+    let again = run(&mut s, ADD, json!({"view": view, "kind": width, "offset_mm": 45}));
+    assert_eq!(again["record"]["decimals"], json!(2), "{again}");
+}

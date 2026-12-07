@@ -13,6 +13,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use solidcraft_doc::bom::{self, Tree};
 use solidcraft_doc::drawing::balloon::balloons_by_row;
+use solidcraft_doc::drawing::dimension::{DEFAULT_DECIMALS, MAX_DECIMALS};
 use solidcraft_doc::drawing::length_format::{DEFAULT_DENOMINATOR, LengthFormat};
 use solidcraft_doc::drawing::table::Kind;
 use solidcraft_doc::drawing::view::{Diagonal, MAX_VIEW_DEPTH, View, ViewKind};
@@ -106,7 +107,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         .icon("settings")
         .doc_only()
         .contract(&SET_CONTRACT)
-        .params("name?, language?: a BCP 47 tag, units?: \"follow_model\" or one length unit such as \"mm\", projection?: first or third (angle), which every projected view follows, updates?: automatic, or deferred: its views follow a changed model only on drawing.update, font?: the font family its text is set in, by name, never a file (\"\": the built-in font). line_group?: the ISO 128 line group its lines are drawn in, by its wide line: 0.25, 0.35, 0.5, 0.7, 1, 1.4 or 2; a sheet or a view may choose another. tangent_edges?: hide or show, whether its views draw edges where faces meet smoothly (a view's own choice wins). revision_numbering?: {start: 0 or 1}, the number new revisions count from: rows already there stay as typed. view_letters_reuse?: whether a deleted view's letter is given again (true, the default) or never (false). length_format?: how a dimension writes a length: decimal (the default), or fractional_inch, as 1 3/8 where the drawing's unit is the inch; fraction_denominator?: 2, 4, 8, 16 (the default), 32 or 64, what fractional_inch rounds to. dimension_text_mm?: the cap height of its dimensions' and balloons' text in paper mm, 1 to 20, or null for 3.5. One undo step."),
+        .params("name?, language?: a BCP 47 tag, units?: \"follow_model\" or one length unit such as \"mm\", projection?: first or third (angle), which every projected view follows, updates?: automatic, or deferred: its views follow a changed model only on drawing.update, font?: the font family its text is set in, by name, never a file (\"\": the built-in font). line_group?: the ISO 128 line group its lines are drawn in, by its wide line: 0.25, 0.35, 0.5, 0.7, 1, 1.4 or 2; a sheet or a view may choose another. tangent_edges?: hide or show, whether its views draw edges where faces meet smoothly (a view's own choice wins). revision_numbering?: {start: 0 or 1}, the number new revisions count from: rows already there stay as typed. view_letters_reuse?: whether a deleted view's letter is given again (true, the default) or never (false). length_format?: how a dimension writes a length: decimal (the default), or fractional_inch, as 1 3/8 where the drawing's unit is the inch; fraction_denominator?: 2, 4, 8, 16 (the default), 32 or 64, what fractional_inch rounds to. dimension_text_mm?: the cap height of its dimensions' and balloons' text in paper mm, 1 to 20, or null for 3.5. dimension_decimals?: how many decimals a new dimension or hole callout shows when it isn't given its own, 0 to 6, or null for 2 (a template carries it; dimensions already there keep theirs). One undo step."),
     CommandSpec::new("drawing.properties", "Drawing Properties", properties).in_drawing().icon("settings").noundo().doc_only().params(
         "→ metadata: the drawing's properties as saved (other tools' keys too); properties: project, part_number, revision, author, organization, description, material, finish and license, each its text or null. The design properties' rules (document.metadata).",
     ),
@@ -601,6 +602,7 @@ fn inspect(s: &mut Session, _p: &Value) -> Result<Value> {
         "font": d.font,
         "line_group": d.line_group,
         "dimension_text_mm": d.dimension_text_mm(),
+        "dimension_decimals": d.dimension_decimals(),
         "tangent_edges": d.tangent_edges.unwrap_or_default(),
         "view_letters": d.view_letters,
         "length_format": d.length_format,
@@ -734,6 +736,12 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
                 return Err(bad(cmd, format!("`dimension_text_mm` is {low} to {high} mm, or null for 3.5 mm")));
             }
             d.dimension_text_mm = mm;
+        }
+        if let Some(decimals) = request.dimension_decimals {
+            if decimals.is_some_and(|n| n > MAX_DECIMALS) {
+                return Err(bad(cmd, format!("`dimension_decimals` is 0 to {MAX_DECIMALS}, or null for {DEFAULT_DECIMALS}")));
+            }
+            d.dimension_decimals = decimals;
         }
         if request.length_format.is_some() || request.fraction_denominator.is_some() {
             d.length_format = length_format(cmd, d.length_format, request.length_format.as_deref(), request.fraction_denominator)?;

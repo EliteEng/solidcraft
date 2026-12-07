@@ -2458,6 +2458,29 @@ mod tests {
         assert_eq!(inspected["place"], serde_json::json!({"at":[310.0,180.0]}));
     }
 
+    /// The sheet settings' Dimension decimals: 2 until chosen; picking 0 sets the drawing's default,
+    /// and a dimension added after it shows whole millimetres.
+    #[test]
+    fn the_drawing_section_sets_the_decimals_of_new_dimensions() {
+        let mut h = Harness::new();
+        h.app.home.open = false;
+        h.app.run("solid.box", serde_json::json!({"length":40,"width":20,"height":3})).unwrap();
+        enter(&mut h.app, true).unwrap();
+        h.app.run("drawing.create", serde_json::json!({})).unwrap();
+        let view = h.app.run("drawing.view.base", serde_json::json!({"sheet":"Sheet 1","view":"top","scale":"1:1"})).unwrap();
+        assert!(start(&mut h.app, "drawing.sheet.set"));
+        h.frames(4);
+        assert_eq!(h.app.session.drawing("test").unwrap().dimension_decimals(), 2);
+        h.step(&serde_json::json!({"click":{"handle":"drawing:settings:dimension_decimals"}})).unwrap();
+        h.frames(3);
+        h.step(&serde_json::json!({"click":{"handle":"dialog:Dimension decimals:0"}})).unwrap();
+        h.frames(3);
+        assert_eq!(h.app.session.drawing("test").unwrap().dimension_decimals, Some(0), "{:?}", h.app.status);
+        let kind = serde_json::json!({"linear":{"a":{"point":[0,0,3]},"b":{"point":[40,0,3]},"direction":"horizontal"}});
+        let added = h.app.run("drawing.dimension.add", serde_json::json!({"view":view["view"],"kind":kind})).unwrap();
+        assert_eq!(added["text"], serde_json::json!("40"), "{added}");
+    }
+
     /// The sheet settings' Drawing section: Line widths sets the drawing's line group, Table lines
     /// the lines of the sheet's tables, and unticking "Title block reads the design" stops the
     /// sheet documenting the design (a new drawing's sheet does), ticking it again starts.

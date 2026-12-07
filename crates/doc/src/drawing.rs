@@ -203,6 +203,10 @@ pub struct Drawing {
     /// ([`Drawing::dimension_text_mm`]). Saved only when chosen: without it, 3.5 mm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dimension_text_mm: Option<f64>,
+    /// How many decimals a new dimension or hole callout shows when it isn't given its own
+    /// ([`Drawing::dimension_decimals`]), 0 to 6. Saved only when chosen: without it, 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dimension_decimals: Option<u8>,
     /// In order, each behind its own `Arc`, so an undo step shares every sheet it didn't change.
     pub sheets: Vec<Arc<Sheet>>,
     /// By id ([`Drawing::add_views`]), each behind its own `Arc`, as the sheets are.
@@ -289,6 +293,7 @@ const RECORD_FIELDS: &[&str] = &[
     "tangent_edges",
     "view_letters",
     "dimension_text_mm",
+    "dimension_decimals",
     "sheets",
     "views",
     "dimensions",
@@ -541,6 +546,7 @@ impl Drawing {
             tangent_edges: None,
             view_letters: ViewLetters::default(),
             dimension_text_mm: None,
+            dimension_decimals: None,
             sheets: vec![Arc::new(first)],
             views: Vec::new(),
             dimensions: Vec::new(),
@@ -965,6 +971,13 @@ impl Drawing {
         self.dimension_text_mm.unwrap_or(DEFAULT_DIMENSION_TEXT_MM)
     }
 
+    /// How many decimals a new dimension or hole callout shows when it isn't given its own: the
+    /// number it chose, else [`dimension::DEFAULT_DECIMALS`]. A dimension keeps the decimals it was
+    /// made with; this only chooses them for new ones.
+    pub fn dimension_decimals(&self) -> u8 {
+        self.dimension_decimals.unwrap_or(dimension::DEFAULT_DECIMALS)
+    }
+
     pub fn validate(&self) -> Result<()> {
         self.validate_structure()?;
         sketch::check_drawing(self)
@@ -985,6 +998,9 @@ impl Drawing {
             require(DIMENSION_TEXT_MM.contains(&mm), || {
                 format!("the dimension text height is {} to {} mm", DIMENSION_TEXT_MM.start(), DIMENSION_TEXT_MM.end())
             })?;
+        }
+        if let Some(decimals) = self.dimension_decimals {
+            require(decimals <= dimension::MAX_DECIMALS, || format!("the dimension decimals are 0 to {}", dimension::MAX_DECIMALS))?;
         }
         if let Units::Fixed { unit } = &self.units {
             require(is_length_unit(unit), || "the drawing's unit is not a length unit (such as `mm` or `in`)".into())?;
@@ -1301,6 +1317,8 @@ struct DrawingWire<'a> {
     line_group: LineGroup,
     #[serde(default)]
     dimension_text_mm: Option<f64>,
+    #[serde(default)]
+    dimension_decimals: Option<u8>,
     tangent_edges: Option<crate::drawing_view::TangentEdges>,
     #[serde(default)]
     view_letters: ViewLetters,
@@ -1366,6 +1384,7 @@ impl DrawingWire<'_> {
             font: self.font,
             line_group: self.line_group,
             dimension_text_mm: self.dimension_text_mm,
+            dimension_decimals: self.dimension_decimals,
             tangent_edges: self.tangent_edges,
             view_letters: self.view_letters,
             sheets: self.sheets,

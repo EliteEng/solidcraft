@@ -1,5 +1,7 @@
 {
   "en": {
+    "ui.drawing_panel.dimension_decimals": "Dimension decimals",
+    "ui.drawing_panel.dimension_decimals_help": "For new dimensions and hole callouts; placed ones keep theirs",
     "ui.drawing_panel.dimension_text": "Dimension text",
     "ui.drawing_panel.dimension_text_bad": "Type a text height in mm, such as 2.5",
     "ui.drawing_panel.drawing": "Drawing",
@@ -13,6 +15,8 @@
     "ui.drawing_panel.title_reads_design_help": "Its part number, material, mass and Design Properties fill the title block"
   },
   "ar": {
+    "ui.drawing_panel.dimension_decimals": "منازل الأبعاد العشرية",
+    "ui.drawing_panel.dimension_decimals_help": "للأبعاد ونصوص الثقوب الجديدة؛ الموضوعة تحتفظ بمنازلها",
     "ui.drawing_panel.dimension_text": "نص الأبعاد",
     "ui.drawing_panel.dimension_text_bad": "اكتب ارتفاع النص بالملليمتر، مثل 2.5",
     "ui.drawing_panel.drawing": "الرسم",
@@ -26,6 +30,8 @@
     "ui.drawing_panel.title_reads_design_help": "رقم القطعة والمادة والكتلة وخصائص التصميم تملأ كتلة العنوان"
   },
   "de": {
+    "ui.drawing_panel.dimension_decimals": "Maß-Nachkommastellen",
+    "ui.drawing_panel.dimension_decimals_help": "Für neue Maße und Bohrungsangaben; vorhandene behalten ihre",
     "ui.drawing_panel.dimension_text": "Maßtext",
     "ui.drawing_panel.dimension_text_bad": "Geben Sie eine Texthöhe in mm ein, etwa 2.5",
     "ui.drawing_panel.drawing": "Zeichnung",
@@ -39,6 +45,8 @@
     "ui.drawing_panel.title_reads_design_help": "Teilenummer, Werkstoff, Masse und Designeigenschaften füllen das Schriftfeld"
   },
   "he": {
+    "ui.drawing_panel.dimension_decimals": "ספרות עשרוניות במידות",
+    "ui.drawing_panel.dimension_decimals_help": "למידות ולסימוני חורים חדשים; קיימים שומרים על שלהם",
     "ui.drawing_panel.dimension_text": "טקסט מידות",
     "ui.drawing_panel.dimension_text_bad": "הקלידו גובה טקסט במ״מ, למשל 2.5",
     "ui.drawing_panel.drawing": "שרטוט",
@@ -52,6 +60,8 @@
     "ui.drawing_panel.title_reads_design_help": "מספר החלק, החומר, המסה ומאפייני התכן ממלאים את טבלת הכותרת"
   },
   "ja": {
+    "ui.drawing_panel.dimension_decimals": "寸法の小数桁",
+    "ui.drawing_panel.dimension_decimals_help": "新しい寸法と穴注記に適用。配置済みのものは変わりません",
     "ui.drawing_panel.dimension_text": "寸法文字",
     "ui.drawing_panel.dimension_text_bad": "文字高さを mm で入力してください（例: 2.5）",
     "ui.drawing_panel.drawing": "図面",
@@ -65,6 +75,8 @@
     "ui.drawing_panel.title_reads_design_help": "部品番号、材料、質量、設計プロパティが表題欄に入ります"
   },
   "ko": {
+    "ui.drawing_panel.dimension_decimals": "치수 소수 자릿수",
+    "ui.drawing_panel.dimension_decimals_help": "새 치수와 구멍 주석에 적용되며, 배치된 것은 그대로입니다",
     "ui.drawing_panel.dimension_text": "치수 문자",
     "ui.drawing_panel.dimension_text_bad": "문자 높이를 mm로 입력하세요(예: 2.5)",
     "ui.drawing_panel.drawing": "도면",
@@ -78,6 +90,8 @@
     "ui.drawing_panel.title_reads_design_help": "부품 번호, 재료, 질량, 설계 속성이 표제란을 채웁니다"
   },
   "vi": {
+    "ui.drawing_panel.dimension_decimals": "Số chữ số thập phân của kích thước",
+    "ui.drawing_panel.dimension_decimals_help": "Cho kích thước và chú thích lỗ mới; cái đã đặt giữ nguyên",
     "ui.drawing_panel.dimension_text": "Chữ kích thước",
     "ui.drawing_panel.dimension_text_bad": "Nhập chiều cao chữ theo mm, ví dụ 2.5",
     "ui.drawing_panel.drawing": "Bản vẽ",
@@ -91,6 +105,8 @@
     "ui.drawing_panel.title_reads_design_help": "Mã chi tiết, vật liệu, khối lượng và thuộc tính thiết kế điền vào khung tên"
   },
   "zh": {
+    "ui.drawing_panel.dimension_decimals": "尺寸小数位数",
+    "ui.drawing_panel.dimension_decimals_help": "用于新尺寸和孔标注；已放置的保持不变",
     "ui.drawing_panel.dimension_text": "尺寸文字",
     "ui.drawing_panel.dimension_text_bad": "请输入以 mm 为单位的文字高度，例如 2.5",
     "ui.drawing_panel.drawing": "图纸",

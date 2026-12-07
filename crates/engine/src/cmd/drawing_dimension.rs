@@ -11,8 +11,8 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use solidcore_record::{Vec2, Vec3};
 use solidcraft_doc::drawing::dimension::{
-    Candidate, DEFAULT_DECIMALS, Dimension, DimensionKind, ModelEdge, ModelFace, ModelPoint, Reference, Resolved, SetKind, Silhouette, Status,
-    TextPlace, check_chain_length, check_set_targets,
+    Candidate, Dimension, DimensionKind, ModelEdge, ModelFace, ModelPoint, Reference, Resolved, SetKind, Silhouette, Status, TextPlace,
+    check_chain_length, check_set_targets,
 };
 use solidcraft_doc::drawing::line_maths::LineCoords;
 use solidcraft_doc::drawing::measure::{LinearDirection, Reading};
@@ -305,7 +305,7 @@ pub(crate) fn placed(
         kind: new.kind,
         offset_mm: new.offset_mm.unwrap_or(DEFAULT_OFFSET_MM),
         text: new.text.unwrap_or(TextPlace::Centred),
-        decimals: new.decimals.unwrap_or(DEFAULT_DECIMALS),
+        decimals: new.decimals.unwrap_or_else(|| record.dimension_decimals()),
         override_text: new.override_text,
         last_good: None,
         from_model: None,
