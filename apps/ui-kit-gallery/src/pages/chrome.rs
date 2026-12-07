@@ -96,7 +96,7 @@ pub const RIBBON: Page = Page {
     what: "The row of command groups under the tabs. It fits the room it has: groups give up buttons one at a time, then collapse to one button, then move into the » menu, and none is dropped.",
     usage: r#"
 let out = ui_kit::ribbon::show(ui, &ui_kit::ribbon::Row { groups, labels: true, small_icons: false, accent, exit: false,
-    reveal: None, more_tip: "More", handles }, rect, &mut |ui, group| false);
+    reveal: None, more_tip: "More", handles, locked: false }, rect, &mut |ui, group| false);
 for action in out.actions { if let ui_kit::ribbon::Action::Run { id, .. } = action { run(&id) } }
 "#,
     dos: &["Order a group's buttons by how often they are used: the last ones go first when room runs out."],
@@ -181,6 +181,7 @@ for action in out.actions { if let ui_kit::ribbon::Action::Run { id, .. } = acti
                 drag: "gallery:ribbon:drag",
                 drag_remove: "gallery:ribbon:drag_remove",
             },
+            locked: false,
         };
         for (name, width) in [("Room for everything", ui.available_width().min(900.0)), ("Narrow: groups give up buttons and collapse", 300.0)] {
             state(ui, name, |ui| {
