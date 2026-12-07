@@ -2590,6 +2590,9 @@ impl SolveApp {
                 }
                 "view.next_tab" | "view.previous_tab" => documents::cycle(self, id == "view.next_tab"),
                 "view.toolbar_reset_all" => toolbar_custom::reset_all(self),
+                "view.lock_toolbar" => {
+                    self.preferences.lock_toolbar = v.get("on").and_then(Value::as_bool).unwrap_or(!self.preferences.lock_toolbar);
+                }
                 "view.ribbon_tabs_only" => {
                     let on = v.get("on").and_then(Value::as_bool).unwrap_or(!self.preferences.ribbon_tabs_only);
                     self.preferences.ribbon_tabs_only = on;
@@ -3191,7 +3194,7 @@ impl SolveApp {
         // A command started from the folded ribbon's open panels closes them (#10112).
         self.ui.ribbon_open = false;
         // Folding the ribbon, or showing it whole, keeps the tab it shows (no switch to VIEW).
-        if id == "view.ribbon_tabs_only" {
+        if id == "view.ribbon_tabs_only" || id == "view.lock_toolbar" {
             let _ = self.run(id, json!({}));
             return;
         }

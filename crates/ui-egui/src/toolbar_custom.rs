@@ -660,6 +660,11 @@ pub fn toolbar_items(app: &SolveApp) -> Vec<Item> {
         let item = crate::context_menu::cmd(app, "view.ribbon_tabs_only", "Ribbon Tabs Only").with(json!({ "on": !on }));
         let item = crate::context_menu::checked_choice(app, item, &json!(on));
         v.push(if on { item.key("") } else { item });
+        // Keep the buttons where they are: a drag moves or removes none.
+        let locked = app.preferences.lock_toolbar;
+        let item = crate::context_menu::cmd(app, "view.lock_toolbar", "Lock Toolbar").with(json!({ "on": !locked }));
+        let item = crate::context_menu::checked_choice(app, item, &json!(locked));
+        v.push(if locked { item.key("") } else { item });
         if !crate::workspace::visible_tabs(app).contains(&app.ui.tab.as_str()) {
             return v;
         }

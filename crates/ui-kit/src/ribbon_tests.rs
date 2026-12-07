@@ -300,6 +300,7 @@ impl RowRig {
             reveal: None,
             more_tip: "More",
             handles: HANDLES,
+            locked: false,
         };
         let mut actions = Vec::new();
         let output = crate::test_support::raw_frame(&self.ctx, input, |ui| {
@@ -599,6 +600,7 @@ fn a_deferred_button_is_painted_as_the_app_resolves_it() {
         reveal: None,
         more_tip: "More",
         handles: HANDLES,
+        locked: false,
     };
     solidcraft_ui_registry::clear_handles();
     let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1000.0, 400.0))), ..Default::default() };
@@ -641,6 +643,7 @@ fn split_button_parts_are_separated_without_overlap() {
             reveal: None,
             more_tip: "More",
             handles: HANDLES,
+            locked: false,
         };
         solidcraft_ui_registry::clear_handles();
         let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 200.0))), ..Default::default() };

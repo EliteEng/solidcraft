@@ -405,6 +405,7 @@ pub const DOCUMENTED: &[&str] = &[
     "view.ground_shadow",
     "view.home",
     "view.list",
+    "view.lock_toolbar",
     "view.navigate",
     "view.navigation_bar",
     "view.parts_library",

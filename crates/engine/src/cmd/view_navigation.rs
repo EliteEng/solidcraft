@@ -8,8 +8,8 @@ use crate::params::{bad, direction3, num, req_vec2, req_vec3};
 use crate::schema::view_navigation::{
     AmbientOcclusionParams, AmbientOcclusionResult, BrowserTreeParams, BrowserTreeResult, CameraReply, DisplayToggleParams, DisplayToggleResult,
     FitHomeParams, FitHomeResult, GraphicsPreset, GraphicsPresetParams, GraphicsPresetResult, HistoryDock, HistoryLayoutParams, HistoryLayoutResult,
-    LayoutMode, LayoutParams, LayoutResult, NavigateParams, NavigateResult, NavigationBarParams, NavigationBarResult, NavigationTool,
-    NavigatorParams, NormalToParams, PerspectiveParams, PerspectiveResult, PresetQuality, RenderBrowser, RenderFocus, RenderLive,
+    LayoutMode, LayoutParams, LayoutResult, LockToolbar, LockToolbarParams, NavigateParams, NavigateResult, NavigationBarParams, NavigationBarResult,
+    NavigationTool, NavigatorParams, NormalToParams, PerspectiveParams, PerspectiveResult, PresetQuality, RenderBrowser, RenderFocus, RenderLive,
     RenderPanelVisibilityParams, RenderPanelVisibilityResult, RenderSelect, RenderStageParams, RenderStageResult, RibbonTabsOnly,
     RibbonTabsOnlyParams, StandardViewParams, TabStep, TabStepParams, TimelinePanelParams, TimelinePanelResult, ToolParams, ToolResult,
     ToolbarResetAll, ToolbarResetAllParams, VisualStyle, VisualStyleParams, VisualStyleResult, ZoomTool,
@@ -30,6 +30,7 @@ const TAB_STEP_CONTRACT: TypedContract<TabStepParams> = TypedContract::new();
 const STANDARD_VIEW_CONTRACT: TypedContract<StandardViewParams> = TypedContract::new();
 const NORMAL_TO_CONTRACT: TypedContract<NormalToParams> = TypedContract::new();
 const RIBBON_TABS_ONLY_CONTRACT: TypedContract<RibbonTabsOnlyParams> = TypedContract::new();
+const LOCK_TOOLBAR_CONTRACT: TypedContract<LockToolbarParams> = TypedContract::new();
 const TOOLBAR_RESET_ALL_CONTRACT: TypedContract<ToolbarResetAllParams> = TypedContract::new();
 const BROWSER_TREE_CONTRACT: TypedContract<BrowserTreeParams> = TypedContract::new();
 const TIMELINE_PANEL_CONTRACT: TypedContract<TimelinePanelParams> = TypedContract::new();
@@ -140,6 +141,9 @@ CommandSpec::new("view.navigator", "Custom View Navigator", crate::checked!("vie
 CommandSpec::new("view.ribbon_tabs_only", "Ribbon Tabs Only", crate::checked!("view.ribbon_tabs_only", ribbon_tabs_only))
     .icon("chevron").noundo().doc_only().contract(&RIBBON_TABS_ONLY_CONTRACT).output(output_schema_for::<RibbonTabsOnly>)
     .params("on?: bool (omitted: switch) → on?; fold the ribbon to its tab row, a tab click shows its panels over the view (window setting)"),
+CommandSpec::new("view.lock_toolbar", "Lock Toolbar", crate::checked!("view.lock_toolbar", lock_toolbar))
+    .icon("status_pin").noundo().doc_only().contract(&LOCK_TOOLBAR_CONTRACT).output(output_schema_for::<LockToolbar>)
+    .params("on?: bool (omitted: switch) → on?; while on, the toolbar's buttons can't be dragged (moved, or dragged off to remove them) and a drop-down row can't be dragged onto it; a press released on a button runs it (window setting)"),
 CommandSpec::new("view.parts_library", "Parts library", parts_library)
     .icon("folder").noundo().doc_only().params("visible?: bool (omitted: toggle) → visible?; show the parts library card (window setting)"),
 CommandSpec::new("view.toolbar_reset_all", "Reset All Toolbar Tabs", crate::checked!("view.toolbar_reset_all", toolbar_reset_all))
@@ -476,6 +480,17 @@ fn timeline_panel(_s: &mut Session, p: &Value) -> Result<Value> {
     };
     let request: TimelinePanelParams = serde_json::from_value(p).map_err(|e| bad(cmd, e.to_string()))?;
     serde_json::to_value(TimelinePanelResult { visible: request.visible, param_warnings: Vec::new() }).map_err(|e| bad(cmd, e.to_string()))
+}
+
+fn lock_toolbar(_s: &mut Session, p: &Value) -> Result<Value> {
+    let cmd = "view.lock_toolbar";
+    let p = match p {
+        Value::Null => json!({}),
+        Value::Object(_) => p.clone(),
+        _ => return Err(bad(cmd, "parameters must be an object")),
+    };
+    let request: LockToolbarParams = serde_json::from_value(p).map_err(|e| bad(cmd, e.to_string()))?;
+    serde_json::to_value(LockToolbar { on: request.on, param_warnings: Vec::new() }).map_err(|e| crate::EngineError::Other(e.to_string()))
 }
 
 fn ribbon_tabs_only(_s: &mut Session, p: &Value) -> Result<Value> {
@@ -910,6 +925,21 @@ mod tests {
         let normal = s.execute("view.normal_to", &json!({})).err().map(|e| e.to_string()).unwrap_or_default();
         assert!(!normal.contains("a drawing is open"), "{normal}");
         assert_eq!((s.doc.to_json(), s.undo.len()), (before, undo));
+    }
+
+    #[test]
+    fn lock_toolbar_echoes_the_request_without_editing_the_design() {
+        let mut s = Session::default();
+        let before = s.doc.to_json();
+        assert_eq!(s.execute("view.lock_toolbar", &json!({})).unwrap(), json!({}));
+        for on in [false, true] {
+            assert_eq!(s.execute("view.lock_toolbar", &json!({"on":on})).unwrap(), json!({"on":on}));
+        }
+        for params in [json!({"on":0}), json!({"on":"yes"}), json!({"unexpected":true}), json!(true), json!([])] {
+            assert!(s.execute("view.lock_toolbar", &params).is_err(), "{params}");
+        }
+        assert_eq!(s.doc.to_json(), before);
+        assert!(s.undo.is_empty());
     }
 
     #[test]

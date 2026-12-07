@@ -521,6 +521,7 @@ fn groups(app: &mut SolveApp, ui: &mut egui::Ui, rect: egui::Rect, workspace: &W
         reveal: None,
         more_tip: solidcraft_ui_text::tr_label("More toolbar panels"),
         handles: crate::toolbar::RIBBON_HANDLES,
+        locked: app.preferences.lock_toolbar,
     };
     let below = egui::Rect::from_min_max(egui::pos2(rect.left(), rect.top() + ribbon::TAB_ROW_HEIGHT), rect.max);
     let out = ribbon::show(ui, &row, below, &mut |_| None);

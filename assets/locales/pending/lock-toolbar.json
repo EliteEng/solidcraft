@@ -1,0 +1,50 @@
+{
+  "en": {
+    "cmd.view_lock_toolbar": "Lock Toolbar",
+    "help.view.lock_toolbar": "Keeps the toolbar's buttons where they are, so a slip of the mouse can't move a button or drag it off. Choose it again to rearrange the buttons.",
+    "prefs.lock_toolbar": "Lock the toolbar's buttons",
+    "prefs.lock_toolbar_note": "A drag on a toolbar button moves nothing and can't remove it; clicks still run the command."
+  },
+  "ar": {
+    "cmd.view_lock_toolbar": "قفل شريط الأدوات",
+    "help.view.lock_toolbar": "يُبقي أزرار شريط الأدوات في أماكنها، فلا تنقل حركةُ فأرة خاطئة زرًا ولا تسحبه خارج الشريط. اختره مرة أخرى لإعادة ترتيب الأزرار.",
+    "prefs.lock_toolbar": "قفل أزرار شريط الأدوات",
+    "prefs.lock_toolbar_note": "سحب زر في شريط الأدوات لا ينقل شيئًا ولا يزيله؛ النقرات تشغّل الأمر كالمعتاد."
+  },
+  "de": {
+    "cmd.view_lock_toolbar": "Symbolleiste sperren",
+    "help.view.lock_toolbar": "Hält die Schaltflächen der Symbolleiste an ihrem Platz, damit ein Verrutschen der Maus keine Schaltfläche verschiebt oder herauszieht. Wählen Sie dies erneut, um die Schaltflächen neu anzuordnen.",
+    "prefs.lock_toolbar": "Schaltflächen der Symbolleiste sperren",
+    "prefs.lock_toolbar_note": "Ziehen an einer Schaltfläche verschiebt nichts und entfernt sie nicht; Klicks führen den Befehl weiter aus."
+  },
+  "he": {
+    "cmd.view_lock_toolbar": "נעילת סרגל הכלים",
+    "help.view.lock_toolbar": "משאיר את לחצני סרגל הכלים במקומם, כך שתזוזת עכבר בטעות לא תזיז לחצן ולא תגרור אותו החוצה. בחרו בזה שוב כדי לסדר את הלחצנים מחדש.",
+    "prefs.lock_toolbar": "נעילת לחצני סרגל הכלים",
+    "prefs.lock_toolbar_note": "גרירה של לחצן בסרגל הכלים לא מזיזה דבר ולא מסירה אותו; לחיצות עדיין מפעילות את הפקודה."
+  },
+  "ja": {
+    "cmd.view_lock_toolbar": "ツールバーをロック",
+    "help.view.lock_toolbar": "ツールバーのボタンを今の位置に固定し、マウスが滑ってもボタンが動いたり外れたりしないようにします。ボタンを並べ替えるには、もう一度選択します。",
+    "prefs.lock_toolbar": "ツールバーのボタンをロック",
+    "prefs.lock_toolbar_note": "ツールバーのボタンをドラッグしても移動も削除もされません。クリックではコマンドが実行されます。"
+  },
+  "ko": {
+    "cmd.view_lock_toolbar": "도구 모음 잠그기",
+    "help.view.lock_toolbar": "도구 모음 버튼을 제자리에 고정하여 마우스가 미끄러져도 버튼이 옮겨지거나 빠지지 않게 합니다. 버튼을 다시 정렬하려면 한 번 더 선택하세요.",
+    "prefs.lock_toolbar": "도구 모음 버튼 잠그기",
+    "prefs.lock_toolbar_note": "도구 모음 버튼을 끌어도 옮겨지거나 제거되지 않으며, 클릭하면 명령이 실행됩니다."
+  },
+  "vi": {
+    "cmd.view_lock_toolbar": "Khóa thanh công cụ",
+    "help.view.lock_toolbar": "Giữ các nút của thanh công cụ tại chỗ, để chuột trượt không làm di chuyển hay kéo nút ra ngoài. Chọn lại để sắp xếp lại các nút.",
+    "prefs.lock_toolbar": "Khóa các nút của thanh công cụ",
+    "prefs.lock_toolbar_note": "Kéo một nút trên thanh công cụ không di chuyển hay xóa nó; nhấp chuột vẫn chạy lệnh."
+  },
+  "zh": {
+    "cmd.view_lock_toolbar": "锁定工具栏",
+    "help.view.lock_toolbar": "让工具栏按钮保持在原位，鼠标滑动也不会移动按钮或把它拖出。再次选择即可重新排列按钮。",
+    "prefs.lock_toolbar": "锁定工具栏按钮",
+    "prefs.lock_toolbar_note": "拖动工具栏按钮不会移动或移除它；单击仍会运行命令。"
+  }
+}

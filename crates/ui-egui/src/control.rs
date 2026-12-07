@@ -322,6 +322,7 @@ pub(crate) fn execute(app: &mut SolveApp, id: &str, params: Value) -> Result<Val
             | "view.timeline"
             | "view.parts_library"
             | "view.ribbon_tabs_only"
+            | "view.lock_toolbar"
             | "view.toolbar_reset_all"
             | "view.next_tab"
             | "view.previous_tab"

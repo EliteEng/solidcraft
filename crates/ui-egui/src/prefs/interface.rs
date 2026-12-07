@@ -769,6 +769,12 @@ pub(super) fn layout(app: &mut SolveApp, ui: &mut egui::Ui) {
                         value: |p| &mut p.ribbon_reveal,
                     },
                     Check {
+                        label: msg!("prefs.lock_toolbar"),
+                        help: msg!("prefs.lock_toolbar_note"),
+                        key: "lock_toolbar",
+                        value: |p| &mut p.lock_toolbar,
+                    },
+                    Check {
                         label: msg!("prefs.ribbon_tabs_only"),
                         help: msg!("prefs.ribbon_tabs_only_note"),
                         key: "ribbon_tabs_only",
