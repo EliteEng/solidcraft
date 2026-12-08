@@ -23,6 +23,7 @@ fn schemas_and_the_key_check_agree() {
     ];
     assert_keys(input_schema_for::<DrawingCreateParams>(), &create);
     let set = [
+        "dimension_decimals",
         "dimension_text_mm",
         "font",
         "fraction_denominator",

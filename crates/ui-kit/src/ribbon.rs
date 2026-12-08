@@ -208,9 +208,10 @@ pub const SMALL_ICON_ROWS: usize = 3;
 pub const REORDER_START: f32 = 10.0;
 
 /// Whether the press on `resp` ran it: egui's click, or a press egui took for a drag that was
-/// released on it before it moved [`REORDER_START`]. Call it every frame the button is drawn: it
-/// keeps how far each press has moved.
-pub fn pressed(resp: &egui::Response) -> bool {
+/// released on it before it moved [`REORDER_START`]. On a `locked` row nothing can be dragged, so
+/// every press that began on the button runs it when it is let go, however far the pointer moved
+/// meanwhile. Call it every frame the button is drawn: it keeps how far each press has moved.
+pub fn pressed(resp: &egui::Response, locked: bool) -> bool {
     let key = resp.id.with("ribbon_press_travel");
     if resp.dragged() {
         let travel = resp.total_drag_delta().map_or(0.0, egui::Vec2::length);
@@ -222,6 +223,9 @@ pub fn pressed(resp: &egui::Response) -> bool {
     }
     if resp.drag_stopped() {
         let far = resp.ctx.data_mut(|d| d.remove_temp::<f32>(key)).unwrap_or(f32::INFINITY);
+        if locked {
+            return true;
+        }
         let over = resp.ctx.input(|i| i.pointer.latest_pos()).is_some_and(|p| resp.interact_rect.contains(p));
         return far < REORDER_START && over;
     }
@@ -847,7 +851,7 @@ pub fn show(ui: &mut egui::Ui, row: &Row, rect: Rect, more_items: &mut dyn FnMut
             if !b.app_paints {
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled() && b.enabled, b.name));
             }
-            if pressed(&resp) && b.enabled {
+            if pressed(&resp, row.locked) && b.enabled {
                 out.actions.push(Action::Run { id: b.run.to_string(), rect: whole, place: Place::Button });
             }
             let mut drawn_button = Drawn { group: gi, index: bi, cell: false, whole, rect: br, response: resp, split: None, deferred: None };
@@ -942,7 +946,7 @@ pub fn show(ui: &mut egui::Ui, row: &Row, rect: Rect, more_items: &mut dyn FnMut
                 if resp.secondary_clicked() {
                     out.actions.push(Action::Menu { id: c.id.to_string(), at: resp.interact_pointer_pos().unwrap_or(cell.left_bottom()) });
                 }
-                if pressed(&resp) && c.enabled {
+                if pressed(&resp, row.locked) && c.enabled {
                     out.actions.push(Action::Run { id: c.id.to_string(), rect: cell, place: Place::Cell });
                 }
                 drag_onto(&painter, &resp, c.id, None, gi, row.locked, &mut out.actions);

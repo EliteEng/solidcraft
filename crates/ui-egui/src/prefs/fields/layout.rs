@@ -129,6 +129,10 @@ macro_rules! layout_preferences {
             live_panel_drag_preview: bool = true, PAGE_LAYOUT;
             /// Ordered view controls and their appearance.
             #[serde(default)]
+            /// Keep the toolbar's buttons where they are: a drag on a button moves nothing and can't drag it
+            /// off (which removes it), and a drop-down row can't be dragged onto the toolbar. Off by default:
+            /// buttons can be rearranged by dragging. `view.lock_toolbar` switches it.
+            lock_toolbar: bool = false, PAGE_LAYOUT;
             navigation_bar: crate::navigation_bar::NavigationBar = Default::default(), PAGE_LAYOUT;
             /// The operations under way, with their progress and Cancel, in a panel in the view's
             /// bottom-right corner. Off: a "Computing" notice and the agent's chip, as before.
@@ -164,10 +168,6 @@ macro_rules! layout_preferences {
             /// Ribbon panels add more commands as galleries of small icons beside their large buttons,
             /// three rows high (#6165). Off by default: the standard ribbon.
             ribbon_small_icons: bool = false, PAGE_LAYOUT;
-            /// Keep the toolbar's buttons where they are: a drag on a button moves nothing and can't drag it
-            /// off (which removes it), and a drop-down row can't be dragged onto the toolbar. Off by default:
-            /// buttons can be rearranged by dragging. `view.lock_toolbar` switches it.
-            lock_toolbar: bool = false, PAGE_LAYOUT;
             /// Fold the ribbon to its tab row, so the view has the room its panels took (#10112). A tab's
             /// click shows its panels over the view until a command starts or the pointer leaves them.
             /// Off by default: the whole ribbon shows. `view.ribbon_tabs_only` switches it.

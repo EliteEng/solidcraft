@@ -7972,7 +7972,8 @@ mod ribbon_gallery_tests {
     }
 
     /// With Lock Toolbar on, dragging a button onto another, or off the toolbar, moves and removes
-    /// nothing; `view.lock_toolbar` switches it and the toolbar's menu shows it ticked.
+    /// nothing, and every press on a button runs it however far the pointer moved; `view.lock_toolbar`
+    /// switches it and the toolbar's menu shows it ticked.
     #[test]
     fn a_locked_toolbar_keeps_its_buttons_where_they_are() {
         let mut h = Harness::new();
@@ -7987,9 +7988,16 @@ mod ribbon_gallery_tests {
         let line = rect_of("button:sketch.line").expect("the Line button");
         h.step(&json!({"drag":[{"handle":"toolbar:sketch.line"},{"handle":"toolbar:sketch.dimension"}]})).unwrap();
         h.frames(3);
+        h.app.tool = None;
         press_move_release(&mut h, line.center(), egui::vec2(0.0, 400.0));
         assert_eq!(crate::toolbar_custom::export(&h.app), saved, "no button moved or went");
         assert_eq!(rect_of("button:sketch.line"), Some(line));
+        // Locked, nothing can be dragged, so every press on a button runs it, however far it moved.
+        assert!(h.app.tool.as_ref().is_some_and(|t| t.cmd == "sketch.line"), "the long press ran Line: {:?}", h.app.tool.as_ref().map(|t| t.cmd));
+        h.app.tool = None;
+        h.frames(2);
+        press_move_release(&mut h, line.center(), egui::vec2(40.0, 0.0));
+        assert!(h.app.tool.as_ref().is_some_and(|t| t.cmd == "sketch.line"), "the moving press ran Line");
         let menu = crate::toolbar_custom::toolbar_items(&h.app);
         assert!(menu.iter().any(|item| item.id == "view.lock_toolbar"), "the toolbar menu has Lock Toolbar");
         assert!(h.app.run("view.lock_toolbar", json!({"on": false})).is_ok());
