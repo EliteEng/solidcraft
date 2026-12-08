@@ -7,7 +7,7 @@
 # Cargo keeps its default: sizing is an optimisation and must never fail the job.
 # Usage: build-jobs.sh [GB_PER_JOB] (default 3)
 set -uo pipefail
-per_job=${1:-3}
+per_job=$(( ${1:-3} * 2 ))
 kb=
 if [ -r /proc/meminfo ]; then
   kb=$(awk '/MemAvailable/{print $2}' /proc/meminfo)
