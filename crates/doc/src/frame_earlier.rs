@@ -348,7 +348,7 @@ impl Members {
                 gap,
             });
         }
-        let FeatureKind::FrameMember { corner, corners, gap: own_gap, .. } = &g.kind else {
+        let FeatureKind::FrameMember { corner, corners, gap: own_gap, lined_up, .. } = &g.kind else {
             return Err(DocError::Invalid("not a frame member feature".into()));
         };
         let Layout { segments, regions, at, turn, sketch_x, drawn, planes, turns, centre, placing, up, .. } = layout(doc, vals, g, st)?;
@@ -357,14 +357,14 @@ impl Members {
         // ponytail: an earlier frame's corner or chain corner that its own Fit Ends left Free is cut here as jointed
         // (finding it would build the tools of the frames before that one too); the tool then reaches on inside the
         // tube that corner lies in, which the fitted end is cut by anyway.
-        let (plan, crossing) = plans(*corner, &segments, &planes, corners, &drawn)?;
+        let ((plan, crossing), lining) = plans(*corner, *lined_up, &segments, &planes, corners, &drawn)?;
         let overlaps = overlap_overrides(*corner, &segments, &planes, corners);
         // Where crossings cut its lines its members are their pieces, as `member_line_ids` lists them.
         // Its members turned by its Rotate steps (#15070), as it built them.
         let lines = member_lines_of(&segments, plan.as_ref().or(crossing.as_ref()));
         let (ats, group_turns, own) = member_placing(&lines, &placing, (at, turn), &turns, centre);
         let (segments, planes, drawn) = pieced(segments, planes, drawn, plan.as_ref().or(crossing.as_ref()))?;
-        let (axes, _) = section_axes(&segments, &planes, plan.as_ref(), &group_turns, &own, up)?;
+        let (axes, _) = section_axes(&segments, &planes, plan.as_ref().or(lining.as_ref()), &group_turns, &own, up)?;
         let inside = regions.first().map(|r| r.interior_point()).ok_or_else(|| DocError::Invalid("the member profile has no area".into()))?;
         let (ends, points) = {
             let placed = placer(&axes, &ats);

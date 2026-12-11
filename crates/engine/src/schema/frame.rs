@@ -1298,6 +1298,12 @@ pub struct FrameMemberKeys {
     /// world X).
     #[serde(default)]
     pub angle: Option<MemberAngle>,
+    /// Under `mitre`, `butt` and coped, the sections line up round the frame as `auto`'s do: a member in the sketch's
+    /// plane takes the sketch's normal as up and runs round the outline, so one profile faces the same way all round,
+    /// its upright members included. Default: true. False turns each member on its own as `angle` describes, an older
+    /// frame's way, which editing it keeps.
+    #[serde(default)]
+    pub lined_up: Option<bool>,
     /// The world axis that is up for the profile: its y points that way as far as each line
     /// allows, and lines along it are vertical members (their x along world X, or world Y when X
     /// is up). Default: Z.

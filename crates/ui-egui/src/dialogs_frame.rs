@@ -193,6 +193,9 @@ pub struct Member {
     /// Each line's own turn about itself, in degrees, by its curve id (`frame.member`'s `turns`): added to its
     /// group's Angle. Set from the Path list's rows; a line no longer picked sends none.
     pub turns: BTreeMap<String, f64>,
+    /// The feature's `lined_up` (true for a new one): false, an older frame's, turns each member on its own, which
+    /// its edit and its live preview keep.
+    pub lined_up: bool,
     /// Whether the Corner Overrides rows show (the arrow on its line folds them; a new pick
     /// opens them). For this dialog only: not saved.
     pub overrides_open: bool,
@@ -572,6 +575,7 @@ impl Member {
             overrides: Vec::new(),
             next_pair: 0,
             turns: BTreeMap::new(),
+            lined_up: true,
             overrides_open: true,
             pending: None,
         }
@@ -1875,6 +1879,10 @@ fn flat_commands(app: &SolveApp, m: &Member, inputs: &[SelInput], extra: &Map<St
     {
         p["up"] = json!(up);
     }
+    // An older frame keeps turning each member on its own.
+    if !m.lined_up {
+        p["lined_up"] = json!(false);
+    }
     // Each picked line's and kept pair's own turn, and a continuous member's (`$path`); a pair's or a continuous
     // member's comes from the feature or a script, as its rows show none. A member no longer in the path sends none.
     let member = |k: &String| lines.contains(k) || pair_ends.iter().any(|(id, _)| id == k) || (m.continuous && k == "$path");
@@ -1953,6 +1961,7 @@ pub fn for_feature(app: &SolveApp, feature: &solidcraft_engine::doc::Feature) ->
         gap,
         next_pair,
         turns,
+        lined_up,
         ..
     } = kind
     else {
@@ -2023,6 +2032,7 @@ pub fn for_feature(app: &SolveApp, feature: &solidcraft_engine::doc::Feature) ->
     m.gap = gap.as_deref().map(|g| shown_expr(g, ValueKind::Length)).unwrap_or_default();
     m.next_pair = *next_pair;
     m.turns.clone_from(turns);
+    m.lined_up = *lined_up;
     // Each override shows as the point of its corner; one whose lines no longer end there alone
     // (one has gone, or another now ends there too), or one of a corner where a point-to-point
     // member ends (not a sketch point the input can show), is kept as it is, listed with a bin so

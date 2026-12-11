@@ -3846,6 +3846,57 @@ fn auto_lines_up_head_to_head_lines() {
     );
 }
 
+/// An open portal on XZ (normal +Y) as the frame sketch `Portal`, drawn as one chain: a leg up from the origin to
+/// z 1500, a top rail to x 1000, a slope down to (1600, 900) and a leg down to the ground. Mitred members of the
+/// flat bar anchored bottom left, with `extra` parameters.
+fn mitred_portal(extra: Value) -> (Session, Value) {
+    let mut s = Session::default();
+    run(&mut s, "sketch.create", json!({"plane": "XZ", "name": "Portal"}));
+    run(&mut s, "sketch.line", json!({"points": [[0, 0], [0, -1500], [1000, -1500], [1600, -900], [1600, 0]]}));
+    run(&mut s, "sketch.finish", json!({}));
+    let mut p = json!({"sketch": "Portal", "profile": flat_bar(), "corner": "mitre", "anchor": "bottom_left"});
+    p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    let r = run(&mut s, "frame.member", p);
+    (s, r["feature"].clone())
+}
+
+/// Each member's (name, y min, y max): where it lies across the portal's plane.
+fn across(s: &mut Session) -> Vec<(String, f64, f64)> {
+    bodies(s).into_iter().map(|b| (b.0, (b.2[1] * 1e6).round() / 1e6, (b.3[1] * 1e6).round() / 1e6)).collect()
+}
+
+#[test]
+fn a_mitred_frame_lines_its_sections_up_as_auto_does() {
+    // Up is the sketch's normal, +Y, for every member, the legs included, and the bottom-left anchor (−20, −10) puts
+    // each bar's 20 height 10 above its line: all four lie y 0…20, the 40 width in the frame's plane. A mitre plane
+    // holds the normal, so it never changes that.
+    let (mut s, fid) = mitred_portal(json!({}));
+    let got = across(&mut s);
+    assert_eq!(got.len(), 4, "{got:?}");
+    assert!(got.iter().all(|(_, lo, hi)| *lo == 0.0 && *hi == 20.0), "{got:?}");
+    let solidcraft_doc::FeatureKind::FrameMember { lined_up, .. } = member_kind(&s, &fid) else { panic!() };
+    assert!(lined_up, "a new frame saves that it lines up");
+}
+
+#[test]
+fn an_older_mitred_frame_keeps_each_member_turned_on_its_own() {
+    // lined_up false, as an older design has it: each member by world up. The leg up (+Z) takes x along X and
+    // y = Z × X = +Y: y 0…20. The leg down (−Z) takes y = −Z × X = −Y: y −20…0. The top rail (+X) takes y = Z and
+    // x = Z × X = +Y, so its 40 width lies across the plane: y 0…40.
+    let (mut s, fid) = mitred_portal(json!({"lined_up": false}));
+    let got = across(&mut s);
+    let ys: Vec<(f64, f64)> = got.iter().map(|g| (g.1, g.2)).collect();
+    assert_eq!(ys.first(), Some(&(0.0, 20.0)), "{got:?}");
+    assert_eq!(ys.get(1), Some(&(0.0, 40.0)), "{got:?}");
+    assert_eq!(ys.last(), Some(&(-20.0, 0.0)), "{got:?}");
+    // An edit that doesn't say keeps it so.
+    let params = json!({"sketch": "Portal", "profile": flat_bar(), "corner": "mitre", "anchor": "bottom_left", "gap": "1"});
+    run(&mut s, "timeline.redefine", json!({"feature": fid, "command": "frame.member", "params": params}));
+    let solidcraft_doc::FeatureKind::FrameMember { lined_up, .. } = member_kind(&s, &fid) else { panic!() };
+    assert!(!lined_up, "an edit keeps an older frame's way");
+    assert_eq!(across(&mut s).last().map(|g| (g.1, g.2)), Some((-20.0, 0.0)));
+}
+
 /// A 600 × 400 rectangle on XY drawn clockwise seen from +Z, as the frame sketch `Frame`, with Auto members of
 /// `profile` anchored bottom left. Each side runs against the anticlockwise outline, so Auto turns its section round:
 /// then x = up × run points into the rectangle for every side, and the bottom-left anchor (−20, −20) puts each 40
@@ -4030,10 +4081,11 @@ fn an_angle_section_keeps_its_face_names() {
 
 #[test]
 fn mitre_frames_keep_todays_placement() {
-    // Only Auto lines sections up: the vertical rectangle under Mitre places each bar as stage 1 does, by world Z.
+    // An older Mitre frame (`lined_up` false) keeps the stage 1 placement: the vertical rectangle places each bar by
+    // world Z.
     let mut s = Session::default();
     vertical_rectangle_frame(&mut s);
-    run(&mut s, "frame.member", json!({"sketch": "Frame", "profile": flat_bar(), "corner": "mitre"}));
+    run(&mut s, "frame.member", json!({"sketch": "Frame", "profile": flat_bar(), "corner": "mitre", "lined_up": false}));
     // The 600s lie flat: width along Y (y −20…20), height in the plane (z ±10). The 400s stand on edge: width along X
     // (x ±20), height along Y (y −10…10). Each mitre plane bisects its corner, through the corner point, so the
     // 600s' outer faces (z −10, 410) reach x −10 and 610, and the 400s' (x −20, 620) reach z −20 and 420. A plane
@@ -4803,7 +4855,8 @@ fn frames_without_overlaps_are_unchanged() {
     // Built before overlaps were resolved (frame-crossings c522549e9), and recorded: an Auto X brace, a Mitre
     // cross-member with Fit Ends, two pairs mitred at a point, a later frame fitted to an earlier one, a None X
     // brace (which keeps its overlaps) and an Auto 3D sketch. Their face names too (a fitted end cut again would keep
-    // its volume and box but rename its faces), as digests ([`face_digest`]) recorded at c522549e9.
+    // its volume and box but rename its faces), as digests ([`face_digest`]) recorded at c522549e9. The Mitre frames
+    // are older designs' (`lined_up` false), as they were then.
     let mut designs: Vec<(&str, Session)> = Vec::new();
     let mut s = Session::default();
     x_brace_frame(&mut s);
@@ -4811,11 +4864,11 @@ fn frames_without_overlaps_are_unchanged() {
     designs.push(("auto x brace", s));
     let mut s = Session::default();
     cross_member_frame(&mut s);
-    run(&mut s, "frame.member", json!({"sketch": "Frame", "profile": tube(), "corner": "mitre", "fit_ends": true}));
+    run(&mut s, "frame.member", json!({"sketch": "Frame", "profile": tube(), "corner": "mitre", "fit_ends": true, "lined_up": false}));
     designs.push(("mitre cross-member", s));
     let mut s = Session::default();
     box_frame(&mut s);
-    run(&mut s, "frame.member", json!({"profile": tube(), "pairs": [top_rail(), upright()], "corner": "mitre"}));
+    run(&mut s, "frame.member", json!({"profile": tube(), "pairs": [top_rail(), upright()], "corner": "mitre", "lined_up": false}));
     designs.push(("mitred pairs", s));
     let mut s = Session::default();
     earlier_frame(&mut s);

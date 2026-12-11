@@ -55,6 +55,7 @@ fn schemas_and_the_key_check_agree() {
             "flip",
             "gap",
             "groups",
+            "lined_up",
             "lines",
             "locate",
             "mirror",
