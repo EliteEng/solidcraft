@@ -11369,9 +11369,19 @@ fn ordinate_search_builds_one_leader_per_member() {
         let local = paper::ViewShape { boundary: shape.boundary, lines: shape.lines.as_deref(), neighbours: &shape.neighbours };
 
         LEADERS.with(|count| count.set(0));
-        let laid =
-            paper::paper_group(dimension, &resolved[0], &on.frame, on.rotation, None, on.line_group, paper::TextDirection::of(d), &fonts, paper::TEXT_MM, local)
-                .unwrap();
+        let laid = paper::paper_group(
+            dimension,
+            &resolved[0],
+            &on.frame,
+            on.rotation,
+            None,
+            on.line_group,
+            paper::TextDirection::of(d),
+            &fonts,
+            paper::TEXT_MM,
+            local,
+        )
+        .unwrap();
         let built = LEADERS.with(std::cell::Cell::get);
         assert_eq!(laid.layout.lines.len(), target_count + 1);
         assert_eq!(built, target_count + 1, "the paper-edge search rebuilt leaders for {target_count} targets");

@@ -136,11 +136,8 @@ fn export_member_step(s: &mut Session, p: &Value) -> Result<Value> {
     // Moved along X so the member starts at x = 0 (a mitre can reach back past its line's start).
     let bb = placed.exact_bounds()?;
     let shift = cad_values::Vec3::new(bb.min.x, 0.0, 0.0);
-    let placed = turned(
-        &placed,
-        [cad_values::Vec3::new(1.0, 0.0, 0.0), cad_values::Vec3::new(0.0, 1.0, 0.0), cad_values::Vec3::new(0.0, 0.0, 1.0)],
-        shift,
-    )?;
+    let placed =
+        turned(&placed, [cad_values::Vec3::new(1.0, 0.0, 0.0), cad_values::Vec3::new(0.0, 1.0, 0.0), cad_values::Vec3::new(0.0, 0.0, 1.0)], shift)?;
     let text = crate::kernel::step_export(&[&placed], "SolidCraft")?;
     let (path, text) = written(cmd, a.path, text)?;
     let out = MemberExportResult { path, text, length: bb.max.x - bb.min.x, views: Vec::new(), uncertain: 0, ..MemberExportResult::default() };
@@ -208,8 +205,7 @@ fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
     let record = crate::kernel::brep_record(&body.body)?;
     let opts = Options::default();
     let def = prepare(&record, &opts).map_err(|e| bad(cmd, e.to_string()))?;
-    let identity =
-        [cad_values::Vec3::new(1.0, 0.0, 0.0), cad_values::Vec3::new(0.0, 1.0, 0.0), cad_values::Vec3::new(0.0, 0.0, 1.0)];
+    let identity = [cad_values::Vec3::new(1.0, 0.0, 0.0), cad_values::Vec3::new(0.0, 1.0, 0.0), cad_values::Vec3::new(0.0, 0.0, 1.0)];
     let placed = Placement { body: 0, rotation: identity, translation: cad_values::Vec3::ZERO };
     // Every view's screen x runs along top × front, so the three line up along the member.
     let views = [("top", -top, -front), ("front", -front, top), ("bottom", top, front)];

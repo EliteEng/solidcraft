@@ -12,8 +12,8 @@ use cad_values::{Vec2, Vec3};
 use serde_json::{Value, json};
 use solidcraft_doc::display_units::unit_scale;
 use solidcraft_doc::drawing::dimension::{
-    Candidate, CornerPick, Dimension, DimensionKind, DimensionTolerance, EdgePick, LinePick, ModelEdge, ModelFace, ModelPoint,
-    Reference, Resolved, RoundFace, SeenCylinder, SetKind, Silhouette, Status, TextPlace, check_chain_length, check_set_targets,
+    Candidate, CornerPick, Dimension, DimensionKind, DimensionTolerance, EdgePick, LinePick, ModelEdge, ModelFace, ModelPoint, Reference, Resolved,
+    RoundFace, SeenCylinder, SetKind, Silhouette, Status, TextPlace, check_chain_length, check_set_targets,
 };
 use solidcraft_doc::drawing::line_maths::LineCoords;
 use solidcraft_doc::drawing::measure::{LinearDirection, Reading, SilhouetteSide};
@@ -754,18 +754,28 @@ fn drag_on_sheet(s: &Session, d: &Drawing, id: u64, drag: Drag, cmd: &str) -> Re
     let drawn =
         if matches!(dimension.kind, DimensionKind::Ordinate { .. }) { crate::drawing_scene::view_shape_now(s, d, dimension.view) } else { None };
     let shape = crate::drawing_scene::ShapeNow::shape(drawn.as_ref());
-    dragged(dimension, &r, &on.frame, on.rotation, on.breaks.as_ref(), TextDirection::of(d), &lettering, d.dimension_text_mm(), shape, drag.seen_from(on.centre)).map_err(
-        |why| {
-            let words = match why {
-                NotDragged::NoPlace => NO_PLACE,
-                NotDragged::MemberTexts => "a chain's or a set's texts sit on their members: drag its line",
-                NotDragged::BetweenEnds => "the line between silhouettes or faces runs beyond their ends: drag it past one of them",
-                NotDragged::WithinSet => "a set's lines stand outside what it measures: drag past its outermost point on one side",
-                NotDragged::TextWaits => TEXT_WAITS,
-            };
-            bad(cmd, words)
-        },
+    dragged(
+        dimension,
+        &r,
+        &on.frame,
+        on.rotation,
+        on.breaks.as_ref(),
+        TextDirection::of(d),
+        &lettering,
+        d.dimension_text_mm(),
+        shape,
+        drag.seen_from(on.centre),
     )
+    .map_err(|why| {
+        let words = match why {
+            NotDragged::NoPlace => NO_PLACE,
+            NotDragged::MemberTexts => "a chain's or a set's texts sit on their members: drag its line",
+            NotDragged::BetweenEnds => "the line between silhouettes or faces runs beyond their ends: drag it past one of them",
+            NotDragged::WithinSet => "a set's lines stand outside what it measures: drag past its outermost point on one side",
+            NotDragged::TextWaits => TEXT_WAITS,
+        };
+        bad(cmd, words)
+    })
 }
 
 /// A new radial dimension's default from its arc as read (its centre, start and middle): a diameter
@@ -1122,8 +1132,18 @@ fn alone_on_sheet(
     let shape = crate::drawing_scene::ShapeNow::shape(drawn.as_ref());
     // Asks for a font to fall back to and doesn't wait: add and its dry run run on the window thread.
     let fonts = PaperFonts::new(&d.font, &d.language, false);
-    let Some(paper) = paper_group(dimension, r, &on.frame, on.rotation, on.breaks.as_ref(), on.line_group, TextDirection::of(d), &fonts, d.dimension_text_mm(), shape)
-    else {
+    let Some(paper) = paper_group(
+        dimension,
+        r,
+        &on.frame,
+        on.rotation,
+        on.breaks.as_ref(),
+        on.line_group,
+        TextDirection::of(d),
+        &fonts,
+        d.dimension_text_mm(),
+        shape,
+    ) else {
         return Err((!r.points.is_empty()).then(|| NO_PLACE.to_string()));
     };
     let alone = alone_scene(&paper, centre, on.size).map_err(Some)?;

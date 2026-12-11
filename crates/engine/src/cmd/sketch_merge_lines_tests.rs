@@ -279,10 +279,7 @@ fn a_3d_run_merges_into_one_line_and_one_tube() {
     let sk = sketch(&s);
     let fit = |id: &str| sk.wires.iter().find(|w| w.id == id).unwrap().fit.clone();
     let line = fit(&c[0]);
-    assert!(
-        line[0].dist(cad_values::Vec3::new(0.0, 0.0, 0.0)) < 1e-6 && line[1].dist(cad_values::Vec3::new(360.0, 0.0, 480.0)) < 1e-6,
-        "{line:?}"
-    );
+    assert!(line[0].dist(cad_values::Vec3::new(0.0, 0.0, 0.0)) < 1e-6 && line[1].dist(cad_values::Vec3::new(360.0, 0.0, 480.0)) < 1e-6, "{line:?}");
     assert!(!sk.wires.iter().any(|w| w.id == c[1]));
     assert!(sk.wire_constraints_hold(), "{:?}", sk.wire_constraints);
     run(&mut s, "sketch.finish", json!({}));

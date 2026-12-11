@@ -67,7 +67,18 @@ fn laid(dimension: &Dimension, resolved: &Resolved, frame: &ViewFrame) -> Option
 
 /// `dimension` on paper in the built-in font, in English, at `rotation` degrees and `direction`.
 fn laid_as(dimension: &Dimension, resolved: &Resolved, frame: &ViewFrame, rotation: f64, direction: TextDirection) -> Option<OnPaper> {
-    paper_group(dimension, resolved, frame, rotation, None, LineGroup::DEFAULT, direction, &PaperFonts::new("", "en", true), TEXT_MM, ViewShape::default())
+    paper_group(
+        dimension,
+        resolved,
+        frame,
+        rotation,
+        None,
+        LineGroup::DEFAULT,
+        direction,
+        &PaperFonts::new("", "en", true),
+        TEXT_MM,
+        ViewShape::default(),
+    )
 }
 
 fn drawn(kind: DimensionKind, offset: f64, points: &[[f64; 2]], text: &str, scale: &str) -> Group {
@@ -499,8 +510,10 @@ fn an_ordinate_leader_on_a_turned_view_starts_past_its_outline() {
     let fonts = PaperFonts::new("", "en", true);
     let leaders = |shape| {
         let d = dimension(kind.clone(), 10.0, TextPlace::Centred);
-        let mut lines =
-            parts(&paper_group(&d, &r, &view_at("1:1"), 90.0, None, LineGroup::DEFAULT, TextDirection::Aligned, &fonts, TEXT_MM, shape).unwrap().group).0;
+        let mut lines = parts(
+            &paper_group(&d, &r, &view_at("1:1"), 90.0, None, LineGroup::DEFAULT, TextDirection::Aligned, &fonts, TEXT_MM, shape).unwrap().group,
+        )
+        .0;
         lines.sort_by(|a, b| a[0].y.total_cmp(&b[0].y));
         lines
     };
@@ -542,7 +555,8 @@ fn an_ordinate_set_on_a_view_turned_45_degrees_stands_10_past_its_outline() {
     let shape = ViewShape { boundary: Some(corners.into_iter().collect()), lines: Some(&outline), neighbours: &[] };
     let d = dimension(kind, 10.0, TextPlace::Centred);
     let fonts = PaperFonts::new("", "en", true);
-    let lines = parts(&paper_group(&d, &r, &view_at("1:1"), 45.0, None, LineGroup::DEFAULT, TextDirection::Aligned, &fonts, TEXT_MM, shape).unwrap().group).0;
+    let lines =
+        parts(&paper_group(&d, &r, &view_at("1:1"), 45.0, None, LineGroup::DEFAULT, TextDirection::Aligned, &fonts, TEXT_MM, shape).unwrap().group).0;
     let back = |p: Vec2| Vec2::new(cos * p.x + sin * p.y, -sin * p.x + cos * p.y);
     assert_eq!(lines.len(), 2, "{lines:?}");
     for line in &lines {
