@@ -96,14 +96,14 @@ fn weld(s: &mut Session, p: &Value) -> Result<Value> {
     let edges = a
         .edges
         .into_iter()
-        .map(|e| frame::WeldEdge { body: BodyName(e.body), point: Position(solidcore_record::Vec3::new(e.point[0], e.point[1], e.point[2])) })
+        .map(|e| frame::WeldEdge { body: BodyName(e.body), point: Position(cad_values::Vec3::new(e.point[0], e.point[1], e.point[2])) })
         .collect();
     let kind = FeatureKind::FrameWeld { edges, size, both_sides: a.both_sides.unwrap_or(false), stitch_length, stitch_pitch };
     add_feature(s, p, kind)
 }
 
 /// `body` turned so `rows` (unit, square to each other) become X, Y and Z about `origin`.
-fn turned(body: &crate::kernel::Body, rows: [solidcore_record::Vec3; 3], origin: solidcore_record::Vec3) -> Result<crate::kernel::Body> {
+fn turned(body: &crate::kernel::Body, rows: [cad_values::Vec3; 3], origin: cad_values::Vec3) -> Result<crate::kernel::Body> {
     let [x, y, z] = rows;
     // The frame placing those axes at `origin` (column-major, its columns the axes and the origin); the body is carried
     // by its inverse, so a point p goes to (x·(p−origin), y·(p−origin), z·(p−origin)).
@@ -135,10 +135,10 @@ fn export_member_step(s: &mut Session, p: &Value) -> Result<Value> {
     let placed = turned(&body.body, [along, x, y], start)?;
     // Moved along X so the member starts at x = 0 (a mitre can reach back past its line's start).
     let bb = placed.exact_bounds()?;
-    let shift = solidcore_record::Vec3::new(bb.min.x, 0.0, 0.0);
+    let shift = cad_values::Vec3::new(bb.min.x, 0.0, 0.0);
     let placed = turned(
         &placed,
-        [solidcore_record::Vec3::new(1.0, 0.0, 0.0), solidcore_record::Vec3::new(0.0, 1.0, 0.0), solidcore_record::Vec3::new(0.0, 0.0, 1.0)],
+        [cad_values::Vec3::new(1.0, 0.0, 0.0), cad_values::Vec3::new(0.0, 1.0, 0.0), cad_values::Vec3::new(0.0, 0.0, 1.0)],
         shift,
     )?;
     let text = crate::kernel::step_export(&[&placed], "SolidCraft")?;
@@ -180,17 +180,17 @@ fn export_member_nc1(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// The outward normal of the flat face of `body` at `point`.
-fn face_normal(body: &solidcraft_doc::ModelBody, point: [f64; 3], cmd: &str, which: &str) -> Result<solidcore_record::Vec3> {
-    let p = solidcore_record::Vec3::new(point[0], point[1], point[2]);
+fn face_normal(body: &solidcraft_doc::ModelBody, point: [f64; 3], cmd: &str, which: &str) -> Result<cad_values::Vec3> {
+    let p = cad_values::Vec3::new(point[0], point[1], point[2]);
     let k = solidcraft_doc::appearance::face_index_at(body, p).ok_or_else(|| bad(cmd, format!("`{which}` is not on a face of `{}`", body.name)))?;
     let pl = body.body.planar_face(k).ok_or_else(|| bad(cmd, format!("the `{which}` face is not flat")))?;
     solidcraft_kernel::services::member_measure::unit_normal(pl.x, pl.y).ok_or_else(|| bad(cmd, format!("the `{which}` face has no direction")))
 }
 
 /// `s` moved by `v` on the sheet.
-fn moved(s: &solidcore_record::Seg2, v: solidcore_record::Vec2) -> solidcore_record::Seg2 {
+fn moved(s: &cad_values::Seg2, v: cad_values::Vec2) -> cad_values::Seg2 {
     match *s {
-        solidcore_record::Seg2::Arc { center, radius, start, sweep } => solidcore_record::Seg2::Arc { center: center + v, radius, start, sweep },
+        cad_values::Seg2::Arc { center, radius, start, sweep } => cad_values::Seg2::Arc { center: center + v, radius, start, sweep },
         other => other.map_controls(|p| p + v),
     }
 }
@@ -209,12 +209,12 @@ fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
     let opts = Options::default();
     let def = prepare(&record, &opts).map_err(|e| bad(cmd, e.to_string()))?;
     let identity =
-        [solidcore_record::Vec3::new(1.0, 0.0, 0.0), solidcore_record::Vec3::new(0.0, 1.0, 0.0), solidcore_record::Vec3::new(0.0, 0.0, 1.0)];
-    let placed = Placement { body: 0, rotation: identity, translation: solidcore_record::Vec3::ZERO };
+        [cad_values::Vec3::new(1.0, 0.0, 0.0), cad_values::Vec3::new(0.0, 1.0, 0.0), cad_values::Vec3::new(0.0, 0.0, 1.0)];
+    let placed = Placement { body: 0, rotation: identity, translation: cad_values::Vec3::ZERO };
     // Every view's screen x runs along top × front, so the three line up along the member.
     let views = [("top", -top, -front), ("front", -front, top), ("bottom", top, front)];
     let hidden = a.hidden.unwrap_or(false);
-    let mut drawn: Vec<(&str, Vec<(&'static str, solidcore_record::Seg2)>)> = Vec::new();
+    let mut drawn: Vec<(&str, Vec<(&'static str, cad_values::Seg2)>)> = Vec::new();
     let mut uncertain = 0;
     for (name, d, up) in views {
         let view = View::new(d, up).map_err(|e| bad(cmd, e.to_string()))?;
@@ -243,7 +243,7 @@ fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
         drawn.push((name, segs));
     }
     // Each view's box on its own sheet coordinates.
-    let bounds = |segs: &[(&str, solidcore_record::Seg2)]| {
+    let bounds = |segs: &[(&str, cad_values::Seg2)]| {
         let pts = segs.iter().flat_map(|(_, g)| g.polyline(0.01));
         pts.fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |(a, b, c, d), q| (a.min(q.x), b.min(q.y), c.max(q.x), d.max(q.y)))
     };
@@ -268,7 +268,7 @@ fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
     let mut y = 0.0;
     for k in [2usize, 1, 0] {
         let (Some((name, segs)), Some(b)) = (drawn.get(k), boxes.get(k)) else { continue };
-        let v = solidcore_record::Vec2::new(-x0, y - b.1);
+        let v = cad_values::Vec2::new(-x0, y - b.1);
         for (name, g) in segs {
             let on = match *name {
                 "HIDDEN" => hidden_layer,
@@ -278,7 +278,7 @@ fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
             file.push(on, shape_of(&moved(g, v)), None).map_err(|e| bad(cmd, e.to_string()))?;
         }
         let label = name.to_uppercase();
-        let text = DxfShape::Text { at: solidcore_record::Vec2::new(-gap.min(60.0) - 10.0, y), height: 5.0, angle_deg: 0.0, text: label };
+        let text = DxfShape::Text { at: cad_values::Vec2::new(-gap.min(60.0) - 10.0, y), height: 5.0, angle_deg: 0.0, text: label };
         file.push(labels, text, None).map_err(|e| bad(cmd, e.to_string()))?;
         out_views.push(MemberView { view: (*name).to_string(), width: b.2 - b.0, height: b.3 - b.1, at: [b.0 - x0, y] });
         y += b.3 - b.1 + gap;
@@ -293,13 +293,13 @@ fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
 /// A drawn segment as a DXF entity: a line, an arc (counter-clockwise, in degrees) or a whole
 /// circle; any other curve (none reach here: they are fitted to arcs first) as a polyline within
 /// a thousandth of a millimetre.
-fn shape_of(g: &solidcore_record::Seg2) -> DxfShape {
+fn shape_of(g: &cad_values::Seg2) -> DxfShape {
     match *g {
-        solidcore_record::Seg2::Line { a, b } => DxfShape::Line(a, b),
-        solidcore_record::Seg2::Arc { center, radius, start: _, sweep } if sweep.abs() >= std::f64::consts::TAU - 1e-9 => {
+        cad_values::Seg2::Line { a, b } => DxfShape::Line(a, b),
+        cad_values::Seg2::Arc { center, radius, start: _, sweep } if sweep.abs() >= std::f64::consts::TAU - 1e-9 => {
             DxfShape::Circle { c: center, r: radius }
         }
-        solidcore_record::Seg2::Arc { center, radius, start, sweep } => {
+        cad_values::Seg2::Arc { center, radius, start, sweep } => {
             let (from, to) = if sweep >= 0.0 { (start, start + sweep) } else { (start + sweep, start) };
             DxfShape::Arc { c: center, r: radius, a0: from.to_degrees(), a1: to.to_degrees() }
         }

@@ -150,7 +150,7 @@ fn plates_are_listed_when_asked() {
     let pick = |s: &Session, body: &str, point: [f64; 3], normal: [f64; 3]| {
         let st = s.model.state();
         let b = st.body(body).unwrap();
-        let (at, n) = (solidcore_record::Vec3::new(point[0], point[1], point[2]), solidcore_record::Vec3::new(normal[0], normal[1], normal[2]));
+        let (at, n) = (cad_values::Vec3::new(point[0], point[1], point[2]), cad_values::Vec3::new(normal[0], normal[1], normal[2]));
         let i = (0..b.body.face_count())
             .find(|i| b.body.planar_face(*i).is_some_and(|pl| pl.normal().dot(n) > 0.999 && (pl.origin - at).dot(n).abs() < 1e-6))
             .unwrap();

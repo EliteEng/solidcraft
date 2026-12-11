@@ -201,6 +201,28 @@ fn an_angle_to_a_reversed_piece_keeps_its_line_in_place() {
     assert!(at(a, 10.0, 5.0) && at(b, 10.0, 15.0), "the cross line stays put: {a:?} {b:?}");
 }
 
+/// A member's own turn on a line that went turns the merged member, and its key goes with the line.
+#[test]
+fn an_own_turn_on_a_merged_away_line_turns_the_merged_member() {
+    let mut s = Session::default();
+    run(&mut s, "sketch.create", json!({"plane": "XY", "name": "Frame"}));
+    run(&mut s, "sketch.line", json!({"points": [[0, 0], [300, 0], [600, 0]], "infer": false}));
+    run(&mut s, "sketch.finish", json!({}));
+    let tube = json!({"kind": "rect_tube", "width": 40, "height": 20, "wall": 3, "outer_radius": 0});
+    run(&mut s, "frame.member", json!({"sketch": "Frame", "profile": tube, "anchor": "center", "turns": {"l2": 90}}));
+    run(&mut s, "sketch.edit", json!({"sketch": "Frame"}));
+    let out = run(&mut s, "sketch.merge_lines", json!({"curves": ["l1", "l2"]}));
+    assert_eq!(ids(&out["frames"]).len(), 1, "{out}");
+    run(&mut s, "sketch.finish", json!({}));
+    let frame = s.doc.features.iter().find(|f| matches!(f.kind, solidcraft_doc::FeatureKind::FrameMember { .. })).unwrap();
+    let solidcraft_doc::FeatureKind::FrameMember { turns, .. } = &frame.kind else { panic!("not a Frame Member") };
+    assert_eq!(turns, &[("l1".to_string(), 90.0)].into());
+    // Turned a quarter, the 40 wide, 20 high tube stands 40 high.
+    let m = run(&mut s, "inspect.measure", json!({}));
+    let b = &m["bodies"][0]["bbox"];
+    assert!((b["max"][2].as_f64().unwrap() - b["min"][2].as_f64().unwrap() - 40.0).abs() < 1e-6, "{m}");
+}
+
 /// A Rotate step on a line that went turns the merged member instead of failing.
 #[test]
 fn a_rotate_step_on_a_merged_away_line_turns_the_merged_member() {
@@ -258,7 +280,7 @@ fn a_3d_run_merges_into_one_line_and_one_tube() {
     let fit = |id: &str| sk.wires.iter().find(|w| w.id == id).unwrap().fit.clone();
     let line = fit(&c[0]);
     assert!(
-        line[0].dist(solidcore_record::Vec3::new(0.0, 0.0, 0.0)) < 1e-6 && line[1].dist(solidcore_record::Vec3::new(360.0, 0.0, 480.0)) < 1e-6,
+        line[0].dist(cad_values::Vec3::new(0.0, 0.0, 0.0)) < 1e-6 && line[1].dist(cad_values::Vec3::new(360.0, 0.0, 480.0)) < 1e-6,
         "{line:?}"
     );
     assert!(!sk.wires.iter().any(|w| w.id == c[1]));

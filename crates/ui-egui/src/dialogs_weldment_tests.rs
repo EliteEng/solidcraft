@@ -31,7 +31,7 @@ fn a_weld_takes_its_picks_and_comes_back_when_editing() {
     // The edge where the rail's start face meets its side at y = 20.
     app.start("frame.weld");
     let mut d = app.dialog.clone().unwrap();
-    d.inputs[0].items = vec![Sel::Edge { body: "Rail".into(), index: 0, point: solidcore_record::Vec3::new(0.0, 20.0, 0.0) }];
+    d.inputs[0].items = vec![Sel::Edge { body: "Rail".into(), index: 0, point: cad_values::Vec3::new(0.0, 20.0, 0.0) }];
     if let Kind::Weldment(Wd::Weld { both_sides, .. }) = &mut d.kind {
         *both_sides = true;
     }
@@ -50,7 +50,7 @@ fn a_weld_takes_its_picks_and_comes_back_when_editing() {
 #[test]
 fn member_exports_take_their_picks() {
     let mut app = rail_and_post();
-    let face = |app: &SolveApp, p: [f64; 3]| crate::dialogs::face_sel(&app.session, solidcore_record::Vec3::new(p[0], p[1], p[2])).unwrap();
+    let face = |app: &SolveApp, p: [f64; 3]| crate::dialogs::face_sel(&app.session, cad_values::Vec3::new(p[0], p[1], p[2])).unwrap();
     app.start("frame.export_member_dxf");
     let mut d = app.dialog.clone().unwrap();
     assert!(matches!(&d.kind, Kind::Weldment(k) if k.saves()));

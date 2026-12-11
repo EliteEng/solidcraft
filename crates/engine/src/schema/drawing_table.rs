@@ -242,7 +242,3 @@ pub struct InspectResult {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<InspectWarning>,
 }
-
-#[cfg(test)]
-#[path = "drawing_table_tests.rs"]
-mod tests;

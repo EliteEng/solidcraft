@@ -4,7 +4,7 @@
 use solidcraft_geom::prelude::*;
 use std::collections::BTreeMap;
 
-use solidcore_record::{Plane, Region2, Vec2, Vec3};
+use cad_values::{Plane, Region2, Vec2, Vec3};
 use solidcraft_kernel as kernel;
 use solidcraft_kernel::services::member_measure as measure;
 
@@ -65,7 +65,7 @@ fn member_of_feature(doc: &Document, vals: &BTreeMap<String, Value>, st: &ModelS
 /// A box round `region`'s outline: its line ends, arcs' centres give or take their radii and
 /// curves' control points (a curve lies in their hull).
 pub(crate) fn outline_box(region: &Region2) -> (Vec2, Vec2) {
-    use solidcore_record::Seg2;
+    use cad_values::Seg2;
     let (mut lo, mut hi) = (Vec2::new(f64::INFINITY, f64::INFINITY), Vec2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
     let mut add = |p: Vec2| {
         if p.x.is_finite() && p.y.is_finite() {

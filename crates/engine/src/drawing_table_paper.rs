@@ -20,7 +20,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 
-use solidcore_record::Vec2;
+use cad_values::Vec2;
 use solidcraft_doc::bom::{self, Tree};
 use solidcraft_doc::display_units::length_number;
 use solidcraft_doc::drawing::balloon::balloons_by_row;

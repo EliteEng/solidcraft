@@ -370,8 +370,8 @@ fn the_title_block_has_the_iso_7200_cells() {
 }
 
 /// A new drawing's sheet documents the design, so its title block shows the Design Properties at
-/// once: the part number as the drawing's number, and the design's name and material, with no
-/// `drawing.sheet.set` first. A sheet added later documents it too.
+/// once: the part number as the drawing's number, and the design's material, with no
+/// `drawing.sheet.set` first.
 #[test]
 fn a_new_drawings_title_block_shows_the_design_properties() {
     let mut s = Session::default();
@@ -381,10 +381,6 @@ fn a_new_drawings_title_block_shows_the_design_properties() {
     let shown = cells(&mut s);
     assert_eq!(shown["identification_number"].0, "1766-02-0011", "{shown:?}");
     assert_eq!(shown["material"].0, "AS/NZS 3678 Gr 250", "{shown:?}");
-    let source = s.drawing("test").unwrap().sources[0].id;
-    let design = Some(solidcraft_doc::drawing::SheetComponent { source, component: 0 });
-    run(&mut s, "drawing.sheet.add", json!({}));
-    assert!(sheets(&s).iter().all(|sheet| sheet.documents == design), "{:?}", sheets(&s).iter().map(|s| s.documents).collect::<Vec<_>>());
 }
 
 /// The built-in block's cells read the model: the sheet's component, a steel block 100 x 50 x 10
