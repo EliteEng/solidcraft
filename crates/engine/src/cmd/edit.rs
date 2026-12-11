@@ -4588,10 +4588,14 @@ fn redefine(s: &mut Session, p: &Value) -> Result<Value> {
     // doesn't hand its name to the next. Pair ids are never reused, so `next_pair` never goes
     // below the feature's own, nor to an id it has, whatever the edit says, and a removed pair's
     // id is never named again.
-    if let FeatureKind::FrameMember { names, next_pair, pairs, .. } = &old.kind
+    if let FeatureKind::FrameMember { names, next_pair, pairs, lined_up, .. } = &old.kind
         && cid == "frame.member"
         && let Some(parameters) = params.as_object_mut()
     {
+        // An older frame turns each member on its own through an edit, unless the edit says otherwise.
+        if !*lined_up {
+            parameters.entry("lined_up").or_insert(json!(false));
+        }
         // A corner's member named by this frame's own name is its own: `frame.member` takes it without the name.
         for m in
             parameters.get_mut("corners").and_then(Value::as_array_mut).into_iter().flatten().filter_map(|c| c.get_mut("members")?.as_array_mut())

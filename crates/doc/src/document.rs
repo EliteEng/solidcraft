@@ -2467,6 +2467,13 @@ pub enum FeatureKind {
         /// turned further; an id no longer in the frame is passed over.
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         turns: std::collections::BTreeMap<String, f64>,
+        /// Mitre, Butt and Coped frames line their sections up as Auto does (#4003 Goal 7): a member in a sketch
+        /// plane takes the sketch's normal as up and runs round the outline, so one profile faces the same way all
+        /// round a frame, its upright members included. Saved true when a Frame Member is made; false (an older
+        /// design's, and None's) turns each member on its own (`frame::member_axes`: y as near world up as it can be,
+        /// an upright member's x along world X), as before.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        lined_up: bool,
     },
     /// Trim or extend frame members (#4003) to other members (butt joints), planes or planar
     /// faces: each member's end that meets a target is rebuilt flat against it, `gap` short of

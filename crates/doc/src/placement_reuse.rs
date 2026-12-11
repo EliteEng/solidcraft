@@ -918,6 +918,7 @@ pub(super) fn placement_local_feature(doc: &Document, f: &Feature, before: &Mode
             next_pair: _,
             groups: _,
             turns: _,
+            lined_up: _,
         } => {
             let profile_ok = match profile {
                 crate::frame::MemberProfile::Library { profile: _ } => true,
