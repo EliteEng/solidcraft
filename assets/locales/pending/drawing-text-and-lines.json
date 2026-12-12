@@ -8,7 +8,6 @@
     "ui.drawing_panel.line_widths": "Line widths",
     "ui.drawing_panel.line_widths_help": "Visible edges at the first width, other lines at the second",
     "ui.drawing_panel.table_lines": "Table lines",
-    "ui.drawing_panel.table_style": "Text and lines",
     "ui.drawing_panel.table_text": "Table text",
     "ui.drawing_panel.title_block_lines": "Title block lines"
   },
@@ -21,7 +20,6 @@
     "ui.drawing_panel.line_widths": "عرض الخطوط",
     "ui.drawing_panel.line_widths_help": "الحواف المرئية بالعرض الأول، والخطوط الأخرى بالثاني",
     "ui.drawing_panel.table_lines": "خطوط الجداول",
-    "ui.drawing_panel.table_style": "النص والخطوط",
     "ui.drawing_panel.table_text": "نص الجداول",
     "ui.drawing_panel.title_block_lines": "خطوط كتلة العنوان"
   },
@@ -34,7 +32,6 @@
     "ui.drawing_panel.line_widths": "Linienbreiten",
     "ui.drawing_panel.line_widths_help": "Sichtbare Kanten in der ersten Breite, andere Linien in der zweiten",
     "ui.drawing_panel.table_lines": "Tabellenlinien",
-    "ui.drawing_panel.table_style": "Text und Linien",
     "ui.drawing_panel.table_text": "Tabellentext",
     "ui.drawing_panel.title_block_lines": "Schriftfeldlinien"
   },
@@ -47,7 +44,6 @@
     "ui.drawing_panel.line_widths": "עובי קווים",
     "ui.drawing_panel.line_widths_help": "קצוות גלויים בעובי הראשון, קווים אחרים בשני",
     "ui.drawing_panel.table_lines": "קווי טבלאות",
-    "ui.drawing_panel.table_style": "טקסט וקווים",
     "ui.drawing_panel.table_text": "טקסט טבלאות",
     "ui.drawing_panel.title_block_lines": "קווי טבלת הכותרת"
   },
@@ -60,7 +56,6 @@
     "ui.drawing_panel.line_widths": "線の太さ",
     "ui.drawing_panel.line_widths_help": "見える稜線は最初の太さ、その他の線は二番目の太さ",
     "ui.drawing_panel.table_lines": "表の線",
-    "ui.drawing_panel.table_style": "文字と線",
     "ui.drawing_panel.table_text": "表の文字",
     "ui.drawing_panel.title_block_lines": "表題欄の線"
   },
@@ -73,7 +68,6 @@
     "ui.drawing_panel.line_widths": "선 굵기",
     "ui.drawing_panel.line_widths_help": "보이는 모서리는 첫 번째 굵기, 다른 선은 두 번째 굵기",
     "ui.drawing_panel.table_lines": "표 선",
-    "ui.drawing_panel.table_style": "문자와 선",
     "ui.drawing_panel.table_text": "표 문자",
     "ui.drawing_panel.title_block_lines": "표제란 선"
   },
@@ -86,7 +80,6 @@
     "ui.drawing_panel.line_widths": "Độ dày nét",
     "ui.drawing_panel.line_widths_help": "Cạnh thấy được dùng độ dày thứ nhất, các nét khác dùng độ dày thứ hai",
     "ui.drawing_panel.table_lines": "Đường kẻ bảng",
-    "ui.drawing_panel.table_style": "Chữ và đường kẻ",
     "ui.drawing_panel.table_text": "Chữ trong bảng",
     "ui.drawing_panel.title_block_lines": "Đường kẻ khung tên"
   },
@@ -99,7 +92,6 @@
     "ui.drawing_panel.line_widths": "线宽",
     "ui.drawing_panel.line_widths_help": "可见边用第一个线宽，其他线用第二个",
     "ui.drawing_panel.table_lines": "表格线",
-    "ui.drawing_panel.table_style": "文字和线条",
     "ui.drawing_panel.table_text": "表格文字",
     "ui.drawing_panel.title_block_lines": "标题栏线条"
   }

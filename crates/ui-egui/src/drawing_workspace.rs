@@ -1661,10 +1661,6 @@ fn panel_fields(app: &mut SolveApp, ui: &mut egui::Ui) {
             close_panel(app);
         }
     } else if let Some(tool) = app.drawing_workspace.options {
-        // A placed table's text and lines are edited here, above the rest of its panel.
-        if let Tool::PartsList(Some(table)) = tool {
-            panels::table_style(app, ui, table);
-        }
         panels::tool_body(app, ui, tool);
         if panels::footer(ui, tool) {
             close_panel(app);
@@ -3052,6 +3048,8 @@ mod tests {
         use solidcraft_engine::geom::paper::line::LineGroup;
         let mut h = Harness::new();
         h.app.home.open = false;
+        // Tall enough to show the whole sheet settings panel, the Drawing section included.
+        h.call("ui.resize", serde_json::json!({"width": 1600, "height": 1800}));
         h.app.run("solid.box", serde_json::json!({"length":40,"width":20,"height":3})).unwrap();
         enter(&mut h.app, true).unwrap();
         h.app.run("drawing.create", serde_json::json!({})).unwrap();
@@ -3083,16 +3081,6 @@ mod tests {
         h.frames(3);
         let block = h.app.session.drawing("test").unwrap().sheets[0].title_block.clone().unwrap();
         assert_eq!((block.outline_line_mm, block.cell_line_mm), (0.35, 0.18), "{:?}", h.app.status);
-        // One table's own lines, in the table panel.
-        let id = h.app.session.drawing("test").unwrap().tables.iter().next().unwrap().id;
-        edit_object(&mut h.app, "parts_list", id);
-        h.frames(4);
-        h.step(&serde_json::json!({"click":{"handle":"drawing:table:table_lines"}})).unwrap();
-        h.frames(3);
-        h.step(&serde_json::json!({"click":{"handle":"drawing:table:table_lines:2"}})).unwrap();
-        h.frames(3);
-        let table = h.app.session.drawing("test").unwrap().tables.iter().next().unwrap().table.clone();
-        assert_eq!((table.outline_line_mm, table.cell_line_mm), (0.7, 0.35), "{:?}", h.app.status);
     }
 
     /// The sheet settings' "Title block reads the design": a new drawing's sheet reads it, unticking
@@ -3101,6 +3089,8 @@ mod tests {
     fn title_block_reads_the_design_ticks_on_and_off() {
         let mut h = Harness::new();
         h.app.home.open = false;
+        // Tall enough to show the whole sheet settings panel, the Drawing section included.
+        h.call("ui.resize", serde_json::json!({"width": 1600, "height": 1800}));
         h.app.run("solid.box", serde_json::json!({"length":40,"width":20,"height":3})).unwrap();
         enter(&mut h.app, true).unwrap();
         h.app.run("drawing.create", serde_json::json!({})).unwrap();

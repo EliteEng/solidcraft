@@ -241,13 +241,6 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
             Arc::make_mut(table).kind.bind(drawing::SheetComponent { source, component: 0 });
         }
     }
-    // Each sheet documents the design, so its title block shows the design's part number,
-    // material, mass and properties from the start.
-    for sheet in d.sheets.iter_mut() {
-        if sheet.documents.is_none() {
-            Arc::make_mut(sheet).documents = Some(drawing::SheetComponent { source, component: 0 });
-        }
-    }
     if let Some(units) = request.units {
         d.units = units;
     }

@@ -3997,7 +3997,9 @@ fn ladder() -> (crate::scenario::Harness, Vec<Sel>) {
     h.app.run("frame.member", json!({"sketch": "Ladder", "profile": tube()})).unwrap();
     let f = h.app.session.doc.features.last().unwrap().id;
     h.app.cam = solidcraft_viewport::Camera {
-        target: Vec3::new(390.0, 150.0, 0.0),
+        // Left of the middle, so the last members stay clear of the dialog, whose rows reach down
+        // past them in this window.
+        target: Vec3::new(480.0, 150.0, 0.0),
         yaw: 0.0,
         pitch: std::f64::consts::FRAC_PI_2,
         roll: 0.0,

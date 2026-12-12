@@ -1512,7 +1512,7 @@ mod tests {
         // stays within 0.01 of what is left, and far fewer lines are left.
         let point = |k: usize| {
             let t = k as f64 / 2000.0 * FRAC_PI_2;
-            Vec2::new(10.0 * t.cos(), 10.0 * t.sin())
+            Vec2::new(10.0 * t.det_cos(), 10.0 * t.det_sin())
         };
         let mut path: Vec<Seg2> = (0..2000).map(|k| Seg2::Line { a: point(k), b: point(k + 1) }).collect();
         let arc = Seg2::Arc { center: Vec2::new(0.0, 0.0), radius: 10.0, start: FRAC_PI_2, sweep: FRAC_PI_2 };

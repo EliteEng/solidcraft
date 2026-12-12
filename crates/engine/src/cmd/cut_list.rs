@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use cad_geom::det::DetMath;
+
 use serde_json::Value;
 use solidcraft_doc::FeatureKind;
 use solidcraft_doc::frame;
@@ -98,7 +100,7 @@ pub(crate) fn build_cut_list(
     // Identical members share a key: the section, both lengths and the two ends either way round.
     // Rounded to what the list shows past its last digit, with −0 and 360° read as 0.
     let rounded = |v: f64, places: i32| {
-        let k = 10f64.powi(places);
+        let k = 10f64.det_powi(places);
         (v * k).round() / k + 0.0
     };
     let end_key = |e: &[frame::EndCut], cope: bool| {

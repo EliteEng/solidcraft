@@ -52,14 +52,12 @@ fn a_new_sheet_takes_the_paper_of_the_sheet_it_follows() {
     run(&mut s, "drawing.sheet.add", json!({"after": first, "name": "Second"}));
     assert_eq!(names(&s), ["Sheet 1", "Second", "Sheet 2"]);
     assert!(refused(&mut s, "drawing.sheet.add", json!({"after": "Nowhere"})).contains("no sheet `Nowhere`"));
-    // A new sheet documents the design and leaves nothing out unless told, whatever the one it follows does.
-    let source_id = s.drawing("test").unwrap().sources[0].id;
-    let source = ids::encode(source_id);
-    run(&mut s, "drawing.sheet.set", json!({"sheet": "Sheet 2", "documents": null, "excluded": {"count": true}}));
+    // A new sheet documents nothing and leaves nothing out unless told, whatever the one it follows does.
+    let source = ids::encode(s.drawing("test").unwrap().sources[0].id);
+    run(&mut s, "drawing.sheet.set", json!({"sheet": "Sheet 2", "documents": {"source": source}, "excluded": {"count": true}}));
     run(&mut s, "drawing.sheet.add", json!({"after": "Sheet 2"}));
     let added = sheets(&s).last().cloned().unwrap();
-    let design = Some(solidcraft_doc::drawing::SheetComponent { source: source_id, component: 0 });
-    assert_eq!((added.documents, added.excluded.count, added.excluded.print), (design, false, false));
+    assert_eq!((added.documents, added.excluded.count, added.excluded.print), (None, false, false));
     let told = json!({"documents": {"source": source, "component": 0}, "excluded": {"print": true}});
     let id = run(&mut s, "drawing.sheet.add", told)["sheet"].clone();
     let added = sheets(&s).into_iter().find(|sheet| json!(ids::encode(sheet.id)) == id).unwrap();

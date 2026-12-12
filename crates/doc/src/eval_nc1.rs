@@ -19,6 +19,7 @@
 //! for the flange, when that end is one flat cut; an end that is coped or cut in more than one
 //! plane gives 0 there and is described by the outlines.
 
+use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 use std::fmt::Write as _;
 
@@ -505,7 +506,7 @@ fn unrolled(placed: &kernel::Body, length: f64, d: f64, wall: f64) -> Result<Vec
     let (mut starts, mut ends) = (Vec::with_capacity(n + 1), Vec::with_capacity(n + 1));
     for i in 0..=n {
         let t = std::f64::consts::TAU * (i % n) as f64 / n as f64;
-        let (y, z) = (r + rr * t.sin(), r + rr * t.cos());
+        let (y, z) = (r + rr * t.det_sin(), r + rr * t.det_cos());
         let q = round * i as f64 / n as f64;
         let a = placed.fire_ray(Vec3::new(-1.0, y, z), Vec3::new(1.0, 0.0, 0.0))?;
         let b = placed.fire_ray(Vec3::new(length + 1.0, y, z), Vec3::new(-1.0, 0.0, 0.0))?;
@@ -565,10 +566,10 @@ fn end_angles(placed: &kernel::Body, length: f64, size: f64) -> Result<[[f64; 2]
         }
         let Some(n) = ps.first() else { continue };
         if let Some(row) = out.get_mut(0).and_then(|r| r.get_mut(e)) {
-            *row = (n.y / n.x).atan().to_degrees();
+            *row = (n.y / n.x).det_atan().to_degrees();
         }
         if let Some(row) = out.get_mut(1).and_then(|r| r.get_mut(e)) {
-            *row = (n.z / n.x).atan().to_degrees();
+            *row = (n.z / n.x).det_atan().to_degrees();
         }
     }
     Ok(out)

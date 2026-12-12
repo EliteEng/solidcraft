@@ -1341,24 +1341,6 @@ fn table_style_fields(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing, 
     table_style_rows(app, ui, drawing, &tables, ("sheet", sheet.id));
 }
 
-/// One table's text height and line widths, in the table panel: as [`table_style_fields`] does for
-/// a sheet's tables.
-pub(super) fn table_style(app: &mut SolveApp, ui: &mut egui::Ui, table: u64) {
-    let Ok(drawing) = app.session.drawing("drawing.inspect").cloned() else { return };
-    if drawing.tables.by_id(table).is_none() {
-        return;
-    }
-    let t = Tokens::get();
-    super::inset(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = t.space_2;
-        ui_kit::settings_form(ui, t.form_label_width + t.space_24, |ui| {
-            ui_kit::section_heading(ui, tr("ui.drawing_panel.table_style"));
-            table_style_rows(app, ui, &drawing, &[table], ("table", table));
-        });
-    });
-    ui.add_space(t.space_8);
-}
-
 /// The text height and line widths of `tables`, as the first one has them: a change goes to each
 /// (`drawing.table.edit`), a row twice as high as its text. `key` names the rows' typed text.
 fn table_style_rows(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing, tables: &[u64], key: (&str, u64)) {

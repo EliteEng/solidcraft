@@ -6,6 +6,7 @@
 //! caller can dimension each distance from it and the cut follows the lines when the 3D
 //! constraints are solved.
 
+use cad_geom::det::DetMath;
 use solidcraft_geom::prelude::*;
 
 use crate::model::{Result, Sketch, SketchError};
@@ -58,7 +59,7 @@ impl Sketch {
         let (Some(u), Some(v)) = ((c.far_a - c.corner).normalized(), (c.far_b - c.corner).normalized()) else {
             return Err(bad("a 3D line of no length has no corner to cut".into()));
         };
-        let corner_angle = u.cross(v).len().atan2(u.dot(v));
+        let corner_angle = u.cross(v).len().det_atan2(u.dot(v));
         if corner_angle < 2e-6 {
             return Err(bad("the lines lie on each other: there is no corner to cut".into()));
         }
@@ -79,7 +80,7 @@ impl Sketch {
                 if !(angle.is_finite() && angle > 1e-6 && opposite > 1e-6) {
                     return Err(bad("that angle does not meet the other line".into()));
                 }
-                (distance * angle.sin() / opposite.sin(), Some(angle))
+                (distance * angle.det_sin() / opposite.det_sin(), Some(angle))
             }
         };
         for (id, far, d) in [(a, c.far_a, distance), (b, c.far_b, second_distance)] {
@@ -183,7 +184,7 @@ mod tests {
         let (mut sk, ids) = path(&[v(0.0, 0.0, 0.0), v(100.0, 0.0, 0.0), v(100.0, 0.0, 80.0)]);
         let angle = 30f64.to_radians();
         let done = sk.chamfer_drawn_lines(&ids[0], &ids[1], 20.0, DrawnChamferSecond::Angle(angle)).unwrap();
-        assert!((done.distances[1] - 20.0 * angle.tan()).abs() < 1e-9, "{:?}", done.distances);
+        assert!((done.distances[1] - 20.0 * angle.det_tan()).abs() < 1e-9, "{:?}", done.distances);
         let kind = done.angle.clone().unwrap();
         assert!((sk.measure_wire_dimension(&kind).unwrap() - angle).abs() < 1e-9);
         // Drawn the other way round, the angle still measures inside the corner.

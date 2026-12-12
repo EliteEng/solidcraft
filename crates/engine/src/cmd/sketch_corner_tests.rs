@@ -1549,7 +1549,7 @@ fn two_distance_and_distance_angle_chamfers_cut_3d_corners() {
     let r = run(&mut s, "sketch.chamfer.distance_angle", json!({"a": c[0], "b": c[1], "distance": 20, "angle": 30}));
     assert!(wires_solved(&s), "{r}");
     let cut = curves(&r)[0].clone();
-    let reach = 20.0 * 30f64.to_radians().tan();
+    let reach = 20.0 * 30f64.to_radians().det_tan();
     assert!(near3(fit(&s, &cut)[0], [80.0, 0.0, 0.0]) && near3(fit(&s, &cut)[1], [100.0, 0.0, reach]), "{:?}", fit(&s, &cut));
     let k = sk(&s);
     let angle = k
