@@ -6,6 +6,7 @@
 
 pub mod api_queries;
 pub mod brep;
+pub mod circle_edge;
 pub mod contact;
 pub mod continuity;
 pub mod curve;
@@ -39,11 +40,13 @@ mod line_meeting;
 pub mod r#loop;
 pub mod member_measure;
 pub mod normal;
+pub mod offset_wall;
 pub mod path_plane;
 mod planar_disjoint;
 pub mod point_identity;
 pub mod poly;
 pub mod poly_properties;
+pub mod pull_side;
 pub mod same_surface;
 pub mod seam_bound;
 pub mod section_corners;
