@@ -431,28 +431,16 @@ fn a_revision_tag_draws_on_its_sheet() {
     assert!(drawn(&scene(&mut s, &other)).is_empty());
 }
 
-/// The person using this install (the app's Preferences) signs what is new: a new drawing takes
-/// their name and organisation as its author and organisation, a new revision row their name as its
-/// designer. A designer typed for the row wins; with no person set, nothing is filled in.
+/// The ribbon's Add Drawing Revision (`drawing.revision`) adds a row as `drawing.revision.add` does:
+/// the next revision, the texts given, one undo step.
 #[test]
-fn the_person_using_the_install_signs_new_drawings_and_revision_rows() {
-    let mut s = Session { person: crate::Person { name: "Sam Rivera".into(), organization: "Rivera Steel".into() }, ..Session::default() };
-    s.execute("solid.box", &json!({"length": 40, "width": 30, "height": 10})).unwrap();
-    s.execute("drawing.create", &json!({})).unwrap();
-    let properties = s.execute("drawing.properties", &json!({})).unwrap();
-    assert_eq!(
-        (&properties["properties"]["author"], &properties["properties"]["organization"]),
-        (&json!("Sam Rivera"), &json!("Rivera Steel")),
-        "{properties}"
-    );
-    add(&mut s, json!({"description": "First issue"}));
-    add(&mut s, json!({"description": "Checked", "designer": "Alex"}));
-    let rows = listed(&mut s)["rows"].clone();
-    assert_eq!((&rows[0]["designer"], &rows[1]["designer"]), (&json!("Sam Rivera"), &json!("Alex")), "{rows}");
-
-    let mut nobody = drawing_session();
-    let properties = nobody.execute("drawing.properties", &json!({})).unwrap();
-    assert_eq!((&properties["properties"]["author"], &properties["properties"]["organization"]), (&Value::Null, &Value::Null), "{properties}");
-    add(&mut nobody, json!({"description": "First issue"}));
-    assert_eq!(listed(&mut nobody)["rows"][0]["designer"], json!(""), "no person, no designer");
+fn the_ribbons_add_drawing_revision_adds_a_row() {
+    let mut s = drawing_session();
+    let steps = s.undo.len();
+    let reply = run(&mut s, "drawing.revision", json!({"set": {"description": "First issue", "designer": "RB", "date": "15/12/2026"}}));
+    assert!(reply["row"].as_str().is_some(), "{reply}");
+    assert_eq!(s.undo.len(), steps + 1);
+    let shown = listed(&mut s);
+    assert_eq!((revisions(&shown), shown["next"].as_str()), (vec!["1"], Some("2")), "{shown}");
+    assert_eq!(shown["rows"][0]["description"], json!("First issue"), "{shown}");
 }

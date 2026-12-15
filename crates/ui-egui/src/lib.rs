@@ -6536,6 +6536,7 @@ impl SolveApp {
         copy_links_dialog::show(self, ui.ctx());
         revision_dialog::show(self, ui.ctx());
         insert_design_options::show(self, ui.ctx());
+        revision_dialog::show(self, ui.ctx());
         open_meshing::show(self, ui.ctx());
         documents::prompt(self, ui.ctx());
         open_elsewhere::show(self, ui.ctx());

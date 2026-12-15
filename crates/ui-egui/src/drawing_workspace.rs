@@ -659,8 +659,8 @@ pub fn start_from(app: &mut SolveApp, id: &str, opener: Option<Rect>) -> bool {
         }
         return true;
     }
-    // Cut List puts its table on the sheet shown.
-    if id == "drawing.cut_list" && active(app) && app.session.open_drawing.is_some() {
+    // Cut List and Revision Table put their table on the sheet shown.
+    if matches!(id, "drawing.cut_list" | "drawing.revision_table") && active(app) && app.session.open_drawing.is_some() {
         let sheet = active_sheet(app).map(solidcraft_engine::doc::ids::encode);
         if let Err(error) = app.run(id, serde_json::json!({"sheet": sheet})) {
             app.set_status(error, true);

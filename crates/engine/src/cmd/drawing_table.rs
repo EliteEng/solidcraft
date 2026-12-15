@@ -27,8 +27,8 @@ use crate::drawing_table_paper::{Unplaced, drawing_space, place};
 use crate::drawing_view::Room;
 use crate::params::bad;
 use crate::schema::drawing_table::{
-    AddParams, CutListAddParams, DeleteParams, DeleteResult, EditParams, InspectOverride, InspectParams, InspectResult, InspectRow, InspectWarning,
-    KindParam, ListSet, TableResult, TableSet,
+    AddParams, CutListAddParams, DeleteParams, DeleteResult, EditParams, InspectOverride, InspectParams, InspectResult, InspectRow,
+    InspectWarning, KindParam, ListSet, RevisionTableParams, TableResult, TableSet,
 };
 use crate::schema::{TypedContract, output_schema_for};
 use crate::{EngineError, Result, Session};
@@ -40,6 +40,7 @@ const ADD_CONTRACT: TypedContract<AddParams> = TypedContract::new();
 const CUT_LIST: &str = "drawing.cut_list";
 const CUT_LIST_CONTRACT: TypedContract<CutListAddParams> = TypedContract::new();
 const REVISION_TABLE: &str = "drawing.revision_table";
+const REVISION_TABLE_CONTRACT: TypedContract<RevisionTableParams> = TypedContract::new();
 const EDIT: &str = "drawing.table.edit";
 const EDIT_CONTRACT: TypedContract<EditParams> = TypedContract::new();
 const DELETE: &str = "drawing.table.delete";
@@ -76,12 +77,10 @@ pub static COMMANDS: &[CommandSpec] = &[
         .at("DRAWING PARTS", "TABLES")
         .icon("drawing_revision_table")
         .in_drawing()
-        .contract(&CUT_LIST_CONTRACT)
+        .doc_only()
+        .contract(&REVISION_TABLE_CONTRACT)
         .output(output_schema_for::<TableResult>)
-        .params(
-            "sheet: id or name → as drawing.table.add with kind revision: the drawing's revision rows, at the sheet's bottom \
-             left. One undo step.",
-        ),
+        .params("sheet: id or name → as drawing.table.add with kind revision: the drawing's revision rows, at the sheet's bottom left. One undo step; no model is evaluated."),
     CommandSpec::new(EDIT, "Edit Table", crate::checked!("drawing.table.edit", edit)).begins_edit_when(crate::edit_start::changes_editor_fields)
         .icon("edit")
         .in_drawing()
@@ -116,6 +115,12 @@ pub static COMMANDS: &[CommandSpec] = &[
              list showing a mass weighs the design.",
         ),
 ];
+
+/// `drawing.revision_table`: `drawing.table.add` with kind `revision`, the ribbon's Revision Table.
+fn add_revision_table(s: &mut Session, p: &Value) -> Result<Value> {
+    let request: RevisionTableParams = crate::schema::read(REVISION_TABLE, p)?;
+    add(s, &serde_json::json!({"sheet": request.sheet, "kind": "revision"}))
+}
 
 fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let request: AddParams = crate::schema::read(ADD, p)?;

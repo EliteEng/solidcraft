@@ -52,7 +52,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         .doc_only()
         .contract(&ADD_CONTRACT)
         .output(output_schema_for::<RevisionsResult>)
-        .params("as drawing.revision.add: set?: {revision?, description?, designer?, checker?, date?, hidden?} → {row, rows, next}. The ribbon's button opens a window for the row's texts (the date today, Drawn the name in Preferences). One undo step."),
+        .params("as drawing.revision.add: set?: {revision?, description?, designer?, checker?, date?, hidden?} → {row, rows, next}. The ribbon's button opens a window for the row's texts (the date today, Drawn the name last given there). One undo step."),
     CommandSpec::new(TAG_ADD, "Add Revision Tag", crate::checked!("drawing.revision.tag.add", tag_add)).begins_edit()
         .icon("new")
         .in_drawing()
