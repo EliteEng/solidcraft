@@ -12606,6 +12606,8 @@ fn pieces_of_a_grouped_crossing_know_their_member() {
     assert!(made.iter().all(|(_, line)| line.is_some()), "every body knows its member: {made:?}");
     let piece = format!("{across}>{along}");
     assert!(made.iter().any(|(_, line)| line.as_deref() == Some(piece.as_str())), "the later piece is `{piece}`, as ungrouped: {made:?}");
+}
+
 #[test]
 fn redefining_a_trim_in_a_turned_component_reads_its_world_plane_as_the_command_did() {
     let mut s = Session::default();

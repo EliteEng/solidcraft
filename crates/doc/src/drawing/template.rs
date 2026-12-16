@@ -32,7 +32,6 @@ use solidcraft_geom::title_block::{self, CellKind, TitleBlock};
 use super::image::ImageFile;
 use super::note::{Anchor, Note};
 use super::sketch::{Owner, SheetSketch};
-use super::table::Kind;
 use super::{Drawing, FillPaint, OnSheet, PatternSnapshot, SheetComponent, SketchFill};
 use crate::format::DRAWING;
 use crate::ids::{self, IdSource};

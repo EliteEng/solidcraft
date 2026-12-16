@@ -169,7 +169,19 @@ impl Sketch {
                     map_point(p);
                     true
                 }
-                WireConstraintKind::AlongAxis { line, .. } | WireConstraintKind::ParallelToPlane { line, .. } => {
+                // A curve tangent at a merged piece's end loses the end it was held at: dropped, as a
+                // tangent at a piece is; tangent to a merged line, it is tangent to the line kept.
+                WireConstraintKind::TangentCurve { curve, .. } | WireConstraintKind::TangentToPlane { curve, .. } if in_run(curve) => false,
+                WireConstraintKind::TangentCurve { target, .. } => {
+                    if in_run(target) {
+                        *target = kept.clone();
+                    }
+                    true
+                }
+                WireConstraintKind::TangentToPlane { .. } => true,
+                WireConstraintKind::AlongAxis { line, .. }
+                | WireConstraintKind::ParallelToPlane { line, .. }
+                | WireConstraintKind::PerpendicularToPlane { line, .. } => {
                     if in_run(line) {
                         *line = kept.clone();
                     }

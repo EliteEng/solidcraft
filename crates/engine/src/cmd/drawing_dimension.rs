@@ -486,7 +486,6 @@ fn fitting_offset(s: &Session, d: &Drawing, dimension: &Dimension, resolved: &Re
             on.line_group,
             TextDirection::of(d),
             &fonts,
-            d.dimension_text_mm(),
             Default::default(),
             text_height_mm,
         )?;

@@ -142,6 +142,7 @@ pub fn line_role(kind: ObjectKind, shape: Shape) -> LineRole {
         | ObjectKind::DrawingBorder
         | ObjectKind::TitleBlock
         | ObjectKind::PartsList
+        | ObjectKind::CutList
         | ObjectKind::RevisionTable
         | ObjectKind::SheetImage
         | ObjectKind::RevisionTag

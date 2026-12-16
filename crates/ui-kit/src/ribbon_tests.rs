@@ -681,6 +681,7 @@ fn a_group_name_wider_than_its_group_is_shortened_inside_the_group() {
             small_icons: false,
             accent: solidcraft_theme::TabAccent::for_ramp(&t, solidcraft_theme::AccentRamp::Main),
             exit: false,
+            locked: false,
             reveal: None,
             more_tip: "More",
             handles: HANDLES,

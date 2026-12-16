@@ -2918,6 +2918,8 @@ mod tests {
         assert_eq!(Some(tables[0].sheet), active_sheet(&h.app), "on the sheet shown");
         assert_eq!(h.app.drawing_workspace.options, None, "no options panel");
         assert_eq!(h.app.tr("ui.drawing_browser_cut_list"), "Cut list");
+    }
+
     /// The ribbon's Pictorial View is Base View's placement looking isometric (#18995): a click on
     /// the sheet places the view `drawing.view.base` makes with `view: "iso"`, and Esc ends it.
     #[test]

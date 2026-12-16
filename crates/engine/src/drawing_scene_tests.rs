@@ -4076,7 +4076,6 @@ fn a_perforated_plate_sheet_fits_all_its_diameter_dimensions() {
                 LineGroup::DEFAULT,
                 crate::drawing_dimension_paper::TextDirection::of(drawing),
                 &lettering,
-                crate::drawing_dimension_paper::TEXT_MM,
                 Default::default(),
                 crate::drawing_dimension_paper::text_height_mm(drawing, &dimension),
             )

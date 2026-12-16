@@ -132,7 +132,6 @@ fn a_dimensions_lines_are_its_groups_thin_line() {
             group,
             TextDirection::Aligned,
             &PaperFonts::new("", "en", true),
-            TEXT_MM,
             ViewShape::default(),
             TEXT_MM,
         )

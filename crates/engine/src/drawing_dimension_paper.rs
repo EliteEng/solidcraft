@@ -223,8 +223,6 @@ struct Drawn {
     why: Option<String>,
     pending: bool,
     laid: Layout,
-    /// Its text's cap height, in paper mm.
-    cap_mm: f64,
 }
 
 impl Drawn {
@@ -289,7 +287,6 @@ pub fn paper_group(
     group: LineGroup,
     text_direction: TextDirection,
     lettering: &PaperFonts,
-    cap_mm: f64,
     shape: ViewShape<'_>,
     text_height_mm: f64,
 ) -> Option<OnPaper> {
@@ -593,7 +590,6 @@ pub(crate) fn dragged(
     breaks: Option<&BreakMap>,
     text_direction: TextDirection,
     lettering: &PaperFonts,
-    cap_mm: f64,
     shape: ViewShape<'_>,
     drag: Drag,
     text_height_mm: f64,

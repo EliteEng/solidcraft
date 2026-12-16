@@ -2208,7 +2208,6 @@ fn draw_dimensions<'a>(
                     lines,
                     text_direction,
                     &lettering,
-                    d.dimension_text_mm(),
                     shape(record.view),
                     crate::drawing_dimension_paper::text_height_mm(d, record),
                 )

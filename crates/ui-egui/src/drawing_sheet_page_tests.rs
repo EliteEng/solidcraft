@@ -3548,6 +3548,7 @@ fn every_table_kind_drags_as_a_placed_preview_with_its_marks_tessellated_once() 
         match kind {
             Kind::PartsList(_) => "parts_list",
             Kind::Revision => "revision",
+            Kind::CutList(_) => "cut_list",
         }
     }
     let mut h = assembly_sheet();

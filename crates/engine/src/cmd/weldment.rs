@@ -193,7 +193,7 @@ fn moved(s: &cad_values::Seg2, v: cad_values::Vec2) -> cad_values::Seg2 {
 }
 
 fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
-    use solidcraft_kernel::hlr::{Options, Placement, View, Visibility, hidden_lines, prepare};
+    use solidcraft_kernel::hlr::{Options, Placement, Visibility, hidden_lines, prepare, view as hlr_view};
     let cmd = "frame.export_member_dxf";
     let a: ExportMemberDxfParams = crate::schema::weldment::typed(cmd, p)?;
     let st = s.model.state();
@@ -213,7 +213,7 @@ fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
     let mut drawn: Vec<(&str, Vec<(&'static str, cad_values::Seg2)>)> = Vec::new();
     let mut uncertain = 0;
     for (name, d, up) in views {
-        let view = View::new(d, up).map_err(|e| bad(cmd, e.to_string()))?;
+        let view = hlr_view(d, up).map_err(|e| bad(cmd, e.to_string()))?;
         let drawing = hidden_lines(std::slice::from_ref(&def), &[placed], &view, &opts, &|| false).map_err(|e| bad(cmd, e.to_string()))?;
         let mut segs = Vec::new();
         for piece in drawing.lines.iter().flat_map(|l| &l.pieces).filter(|p| !p.covered) {

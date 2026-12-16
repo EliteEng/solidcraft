@@ -27,8 +27,8 @@ use crate::drawing_table_paper::{Unplaced, drawing_space, place};
 use crate::drawing_view::Room;
 use crate::params::bad;
 use crate::schema::drawing_table::{
-    AddParams, CutListAddParams, DeleteParams, DeleteResult, EditParams, InspectOverride, InspectParams, InspectResult, InspectRow,
-    InspectWarning, KindParam, ListSet, RevisionTableParams, TableResult, TableSet,
+    AddParams, CutListAddParams, DeleteParams, DeleteResult, EditParams, InspectOverride, InspectParams, InspectResult, InspectRow, InspectWarning,
+    KindParam, ListSet, RevisionTableParams, TableResult, TableSet,
 };
 use crate::schema::{TypedContract, output_schema_for};
 use crate::{EngineError, Result, Session};
@@ -164,12 +164,6 @@ fn styled(d: &Drawing, mut table: solidcraft_geom::table::Table) -> solidcraft_g
 fn add_cut_list(s: &mut Session, p: &Value) -> Result<Value> {
     let request: CutListAddParams = crate::schema::read(CUT_LIST, p)?;
     add(s, &serde_json::json!({"sheet": request.sheet, "kind": "cut_list"}))
-}
-
-/// `drawing.revision_table`: `drawing.table.add` with kind `revision`.
-fn add_revision_table(s: &mut Session, p: &Value) -> Result<Value> {
-    let request: CutListAddParams = crate::schema::read(REVISION_TABLE, p)?;
-    add(s, &serde_json::json!({"sheet": request.sheet, "kind": "revision"}))
 }
 
 fn edit(s: &mut Session, p: &Value) -> Result<Value> {
