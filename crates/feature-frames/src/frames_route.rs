@@ -67,6 +67,16 @@ pub fn stock_line_length(piece_data: &PieceData) -> Result<Option<f64>, PathFail
     guarded(|| Ok(piece(piece_data)?.line_length()))
 }
 
+/// A stock path's length along its centreline (what is cut from the bar before bending) and
+/// each bend's centreline radius and turn (radians), in path order.
+pub fn stock_path_measure(path: &[PieceData]) -> Result<(f64, Vec<(f64, f64)>), PathFailure> {
+    guarded(|| {
+        let pieces = pieces(path)?;
+        let length = pieces.iter().map(stock::Piece::centre_length).sum();
+        Ok((length, pieces.iter().filter_map(stock::Piece::bend).collect()))
+    })
+}
+
 /// `pieces` turned as needed to run along one open tangent chain in the order given; unchanged
 /// on a refusal.
 pub fn orient_stock(path: &mut [PieceData]) -> Result<(), PathFailure> {

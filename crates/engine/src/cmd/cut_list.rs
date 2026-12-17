@@ -84,12 +84,12 @@ pub(crate) fn build_cut_list(
         let cuts = frame::member_cuts_report(&s.doc, &st, f).map_err(|e| bad(cmd, format!("{}: {e}", f.name)))?;
         for c in cuts {
             let Some(body) = st.body(&c.body) else { continue };
-            let material = s.doc.body_material(&body.name);
+            let material = s.doc.model_body_material(body);
             let mass = body
                 .measure()
                 .ok()
                 .filter(|_| super::inspect::encloses_volume(&body.body))
-                .map(|m| m.volume * s.doc.density(&body.name) / 1000.0)
+                .map(|m| m.volume * s.doc.model_body_density(body) / 1000.0)
                 .filter(|m| m.is_finite());
             members.push((c, body.name.clone(), material, mass));
             if members.len() > MAX_CUT_MEMBERS {
@@ -148,7 +148,8 @@ pub(crate) fn build_cut_list(
             pair.swap(0, 1);
         }
         unhanded.push(hand_key);
-        let note = s.doc.cut_list.descriptions.get(&key).cloned();
+        // A bent member's bends are its note until someone writes another.
+        let note = s.doc.cut_list.descriptions.get(&key).cloned().or_else(|| bend_note(&c.bends));
         items.push(CutItem {
             item: 0,
             key,
@@ -255,8 +256,8 @@ fn cut_plates(s: &Session, st: &solidcraft_doc::ModelState, features: &[u64], al
         }
         let mut sides = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z];
         sides.sort_by(|x, y| y.total_cmp(x));
-        let material = s.doc.body_material(&b.name);
-        let mass = b.measure().ok().map(|m| m.volume * s.doc.density(&b.name) / 1000.0).filter(|m| m.is_finite());
+        let material = s.doc.model_body_material(b);
+        let mass = b.measure().ok().map(|m| m.volume * s.doc.model_body_density(b) / 1000.0).filter(|m| m.is_finite());
         let same = |p: &CutPlate| {
             p.kind == kind
                 && rounded(p.thickness) == rounded(t)
@@ -412,4 +413,14 @@ fn cut_list_csv(items: &[CutItem], welds: &[CutWeld], plates: &[CutPlate]) -> St
         }
     }
     out
+}
+
+/// A bent member's bends as words for its cut list note: `Bent: R174 90°, R174 90°`.
+fn bend_note(bends: &[frame::Bend]) -> Option<String> {
+    let number = |v: f64| {
+        let r = (v * 10.0).round() / 10.0 + 0.0;
+        if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r:.1}") }
+    };
+    (!bends.is_empty())
+        .then(|| format!("Bent: {}", bends.iter().map(|b| format!("R{} {}°", number(b.radius), number(b.angle))).collect::<Vec<_>>().join(", ")))
 }

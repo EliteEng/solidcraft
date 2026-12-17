@@ -307,3 +307,23 @@ pub struct MaterialDeleted {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub param_warnings: Vec<String>,
 }
+
+/// Set the material a body is made of when it has none of its own and inherits none (from a
+/// copy's seed or a frame member's library profile). One undo step.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+pub struct MaterialDefaultParams {
+    /// A built-in material or one this design defines; `null`, or `Default`, clears it.
+    #[serde(default)]
+    pub material: Option<String>,
+}
+
+/// What `material.default` returns.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct MaterialDefaultSet {
+    /// The design's default material now; `null` when bodies without one are Default.
+    pub default_material: Option<String>,
+    /// In the warn parameter-check mode: what the call's parameters got wrong.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub param_warnings: Vec<String>,
+}

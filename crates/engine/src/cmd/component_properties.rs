@@ -572,7 +572,7 @@ fn measure(s: &Session, doc: &Document, selected: &[u64], descendants: bool, abo
     for (k, at) in &placed_welds {
         let Some((_, w)) = welds.get(*k) else { continue };
         let Some(body) = w.bodies.first().and_then(|b| state.body(b)) else { continue };
-        let (v, m, pieces) = weld_parts(w, doc.density(&body.name), at);
+        let (v, m, pieces) = weld_parts(w, doc.model_body_density(body), at);
         if !(m > 0.0 && m.is_finite()) {
             continue;
         }
@@ -624,7 +624,7 @@ fn measure(s: &Session, doc: &Document, selected: &[u64], descendants: bool, abo
             // A perforated sheet's holes are not in the model's volume.
             body_volume = measured.volume;
         }
-        let density = doc.density(&body.name);
+        let density = doc.model_body_density(body);
         let body_mass = body_volume * density / 1000.0;
         let closed = measured.closed;
         // The body's spread with the exact mass, so the tensor agrees with the mass shown.
@@ -654,7 +654,7 @@ fn measure(s: &Session, doc: &Document, selected: &[u64], descendants: bool, abo
             name: body.name.to_string(),
             component,
             path,
-            material: doc.body_material(&body.name),
+            material: doc.model_body_material(body),
             closed,
             density_g_cm3: closed.then_some(density),
             mass_g: closed.then_some(body_mass),

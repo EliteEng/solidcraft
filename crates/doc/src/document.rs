@@ -6940,6 +6940,10 @@ pub struct Document {
     /// Physical materials defined in this design (`material.create`), next to the built-in ones.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub user_materials: Vec<UserMaterial>,
+    /// The material a body is made of when it has none of its own and inherits none
+    /// (`material.default`): a shop's usual plate grade, set in its templates. None: Default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_material: Option<String>,
     /// Appearance colour per body (by body name, sRGB); it overrides the material's look.
     #[serde(default, skip_serializing_if = "crate::appearance::Appearances::is_empty")]
     pub appearances: crate::appearance::Appearances,
@@ -7400,6 +7404,7 @@ impl Document {
             print_faces: Default::default(),
             plugin_screens: Default::default(),
             user_materials: Vec::new(),
+            default_material: None,
             appearances: Default::default(),
             favorites: Default::default(),
             canvases: Vec::new(),
@@ -7888,6 +7893,21 @@ impl Document {
         !matches!(BodyCreators::search(self).copy_material_sources(body), CopyMaterialSources::None)
     }
 
+    /// Whether `body` has a material without one of its own: from a copy's seed, from the library
+    /// profile a frame member was made from, or the design's [`Self::default_material`]. Such a
+    /// body given [`DEFAULT_MATERIAL`] keeps it as its own, or it would inherit the other.
+    pub fn inherits_material(&self, body: &str) -> bool {
+        // A member's library profile is found through the model; any profile with a material
+        // is reason enough to keep Default as given.
+        self.has_copy_material_lineage(body) || self.frame_profiles.iter().any(|p| p.material.is_some()) || self.default_material_name().is_some()
+    }
+
+    /// The material a body without one is made of, when the design names one it has.
+    pub fn default_material_name(&self) -> Option<String> {
+        let name = self.default_material.as_deref()?;
+        self.material_name(name).filter(|m| self.material_density(m).is_some())
+    }
+
     /// Whether `body` has active copy-material lineage whose direct seed source(s) are all
     /// present in `covered`. Used when assigning one material to a set of bodies together
     /// (such as a component or multi-selection) so copies assigned alongside their seed keep
@@ -8128,6 +8148,7 @@ impl Document {
         self.resolved_body_material(body)
             .and_then(|m| self.material_name(m))
             .filter(|m| self.material_density(m).is_some())
+            .or_else(|| self.resolved_body_material(body).is_none().then(|| self.default_material_name()).flatten())
             .unwrap_or_else(|| DEFAULT_MATERIAL.into())
     }
 
@@ -8139,6 +8160,24 @@ impl Document {
     /// body reads and the mass it has never disagree.
     pub fn density(&self, body: &str) -> f64 {
         self.material_density(&self.body_material(body)).unwrap_or(DEFAULT_DENSITY)
+    }
+
+    /// [`Document::body_material`] of a body as built: one without a material of its own or a
+    /// copy's seed's is made of the library profile its frame member was made from, when that
+    /// names one the design has, before the design's default.
+    pub fn model_body_material(&self, body: &crate::ModelBody) -> String {
+        if self.resolved_body_material(&body.name).is_none()
+            && let Some(m) = self.library_material_of(body.feature)
+            && let Some(m) = self.material_name(m).filter(|m| self.material_density(m).is_some())
+        {
+            return m;
+        }
+        self.body_material(&body.name)
+    }
+
+    /// [`Document::density`] of a body as built, its [`Document::model_body_material`]'s.
+    pub fn model_body_density(&self, body: &crate::ModelBody) -> f64 {
+        self.material_density(&self.model_body_material(body)).unwrap_or(DEFAULT_DENSITY)
     }
 
     /// A material defined in this design, by name (case-insensitive).

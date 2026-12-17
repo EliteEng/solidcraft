@@ -178,6 +178,21 @@ impl Piece {
     pub fn line_length(&self) -> Option<f64> {
         matches!(self.segment, Segment::Line { .. }).then(|| self.a.distance(self.b))
     }
+
+    /// A bend's centreline radius and its turn (radians); `None` for a line.
+    #[must_use]
+    pub fn bend(&self) -> Option<(f64, f64)> {
+        match self.segment {
+            Segment::Line { .. } => None,
+            Segment::Arc { a, center, angle, .. } => Some((a.distance(center), angle)),
+        }
+    }
+
+    /// Its length along the centreline: a line's length, or a bend's radius times its turn.
+    #[must_use]
+    pub fn centre_length(&self) -> f64 {
+        self.bend().map_or_else(|| self.a.distance(self.b), |(radius, angle)| radius * angle)
+    }
 }
 
 /// Orient the supplied traversal, reversing individual curves while preserving pick order.

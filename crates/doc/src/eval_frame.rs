@@ -2684,6 +2684,16 @@ pub fn member_segments(doc: &Document, st: &ModelState, f: &Feature) -> Result<V
     Ok(segments(doc, &doc.evaluation_values(), f, st)?.0.into_iter().map(|(id, a, b)| (id, place(a), place(b))).collect())
 }
 
+/// For a feature whose members follow sketch paths (bent or continuous stock): each member's
+/// centreline length and bends (centreline radius, turn in radians), in the order its bodies are
+/// made. `None` for straight members, which the cut list measures on their bodies.
+pub(crate) fn path_measures(doc: &Document, st: &ModelState, f: &Feature) -> Result<Option<Vec<(f64, Vec<(f64, f64)>)>>> {
+    if !paths::uses(st, &f.kind)? {
+        return Ok(None);
+    }
+    paths::measures(doc, &doc.evaluation_values(), f, st).map(Some)
+}
+
 /// The section point a member's `locate` puts on its line, in the section's coordinates as drawn
 /// (mirrored when the member is). `locate` is measured from the profile's own origin
 /// (`Profile::origin`), before the mirror. The built-in region is centred on its bounding box, so

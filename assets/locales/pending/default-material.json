@@ -1,0 +1,26 @@
+{
+  "en": {
+    "cmd.material.default": "Default Material"
+  },
+  "ar": {
+    "cmd.material.default": "المادة الافتراضية"
+  },
+  "he": {
+    "cmd.material.default": "חומר ברירת מחדל"
+  },
+  "ja": {
+    "cmd.material.default": "既定の材料"
+  },
+  "vi": {
+    "cmd.material.default": "Vật liệu mặc định"
+  },
+  "zh": {
+    "cmd.material.default": "默认材料"
+  },
+  "de": {
+    "cmd.material.default": "Standardmaterial"
+  },
+  "ko": {
+    "cmd.material.default": "기본 재질"
+  }
+}

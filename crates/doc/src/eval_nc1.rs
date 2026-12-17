@@ -235,10 +235,10 @@ pub fn member_nc1(doc: &Document, st: &ModelState, name: &str, header: &Nc1Heade
     }
     let mut out = String::new();
     let cuts = end_angles(&placed, length, lay.extent[0].max(lay.extent[1]))?;
-    let density = doc.density(name);
+    let density = doc.model_body_density(body);
     let kg_per_m = section.area * density / 1000.0;
     let paint = perimeter(&m.region.outer.segs) / 1000.0;
-    let material = doc.body_material(name);
+    let material = doc.model_body_material(body);
     let text = |t: &str| {
         let t: String = t.chars().map(|c| if c.is_control() { ' ' } else { c }).take(TEXT_MAX).collect();
         let t = t.trim().to_string();

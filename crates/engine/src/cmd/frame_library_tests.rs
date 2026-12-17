@@ -509,3 +509,50 @@ fn a_personal_profile_not_yet_in_the_design_shows_its_section_before_the_member_
     run(&mut s, "frame.member", p);
     assert_eq!(s.doc.frame_profiles.len(), 1, "making the member adds it");
 }
+
+/// A library profile's material is its members' material, and their mass is weighed with it. A
+/// library file carries the materials its profiles name, so importing one into a design that
+/// hasn't got the material adds it with its density; export writes it back. A member given a
+/// material of its own keeps that one, Default included; a material in neither the design nor
+/// the file is a warning, and the members stay the default material.
+#[test]
+fn members_are_their_library_profiles_material() {
+    let grade = "AS/NZS 1163 C350L0";
+    let mut source = Session::default();
+    run(&mut source, "frame.library.add", json!({"name": "SHS 40", "material": grade, "profile": sharp_tube(40.0, 3.0)}));
+    run(&mut source, "frame.library.add", json!({"name": "SHS 50", "material": "Unobtainium", "profile": sharp_tube(50.0, 3.0)}));
+    let mut file = run(&mut source, "frame.library.export", json!({}))["library"].clone();
+    file["materials"] = json!([{"name": grade, "density_g_cm3": 7.85}]);
+    let mut s = Session::default();
+    rail(&mut s);
+    let imported = run(&mut s, "frame.library.import", json!({"library": file}));
+    let warnings = imported["param_warnings"].to_string();
+    assert!(warnings.contains("Unobtainium") && !warnings.contains(grade), "{imported}");
+    assert_eq!(s.doc.material_density(grade), Some(7.85), "the file's material is the design's now");
+    run(&mut s, "frame.member", json!({"sketch": "Rail", "library": "SHS 40"}));
+    let body = bodies(&mut s)[0].0.clone();
+    let material = |s: &Session, body: &str| s.doc.model_body_material(s.model.state().body(body).unwrap());
+    assert_eq!(material(&s, &body), grade);
+    let cut = run(&mut s, "frame.cut_list", json!({}));
+    assert_eq!(cut["items"][0]["material"], grade, "{cut}");
+    let want_g = sharp_area(40.0, 3.0) * 1000.0 * 7.85 / 1000.0;
+    assert!(rel(f(&cut["items"][0]["mass_each_g"]), want_g) < 1e-6, "weighed as steel: {cut}");
+    // Its own material wins, and so does Default given on purpose.
+    run(&mut s, "material.assign", json!({"bodies": [body], "material": "Stainless Steel"}));
+    assert_eq!(material(&s, &body), "Stainless Steel");
+    run(&mut s, "material.assign", json!({"bodies": [body], "material": "Default"}));
+    assert_eq!(material(&s, &body), "Default", "Default given to a member stays");
+    // Export carries the design's material with its density.
+    let out = run(&mut s, "frame.library.export", json!({"ids": ["SHS 40"]}));
+    assert_eq!(out["library"]["materials"], json!([{"name": grade, "density_g_cm3": 7.85}]), "{out}");
+    // A profile whose material is unknown leaves its members the default material.
+    let mut t = Session::default();
+    rail(&mut t);
+    run(&mut t, "frame.library.import", json!({"library": file, "names": ["SHS 50"]}));
+    run(&mut t, "frame.member", json!({"sketch": "Rail", "library": "SHS 50"}));
+    let other = bodies(&mut t)[0].0.clone();
+    assert_eq!(material(&t, &other), "Default");
+    // A file whose material has no usable density is refused.
+    let bad = json!({"format": "solidcraft-frame-profiles/1", "profiles": file["profiles"], "materials": [{"name": grade, "density_g_cm3": -1.0}]});
+    refused(&mut t, "frame.library.import", json!({"library": bad}), "density");
+}

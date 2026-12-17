@@ -1131,6 +1131,7 @@ fn same_geometry_inputs(a: &Document, b: &Document) -> bool {
         edgeless_bodies: _,
         triangle_edge_bodies: _,
         user_materials,
+        default_material,
         appearances,
         body_components,
         body_offsets,
@@ -1197,6 +1198,7 @@ fn same_geometry_inputs(a: &Document, b: &Document) -> bool {
         && *materials == b.materials
         && *print_faces == b.print_faces
         && *user_materials == b.user_materials
+        && *default_material == b.default_material
         && *appearances == b.appearances
         && *body_components == b.body_components
         && *body_offsets == b.body_offsets

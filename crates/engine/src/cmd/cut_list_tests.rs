@@ -166,3 +166,35 @@ fn plates_are_listed_when_asked() {
     assert!(close(&p["thickness"], 5.0) && close(&p["length"], 100.0) && close(&p["width"], 100.0), "{with}");
     assert!(f(&with["total_mass_g"]) > f(&without["total_mass_g"]), "{with}");
 }
+
+/// A bent member (one continuous piece through a bend) is one cut list item at its centreline
+/// length, square at both ends, with its bend in the note: 200 + 100 × π/2 + 300 mm here.
+#[test]
+fn a_bent_member_is_listed_at_its_centreline_length_with_its_bends() {
+    let mut s = Session::default();
+    s.execute("sketch.create", &json!({"plane": "XY", "name": "Rail"})).unwrap();
+    let mut ids = Vec::new();
+    for (cmd, p) in [
+        ("sketch.line", json!({"points": [[100, -200], [100, 0]]})),
+        ("sketch.arc.three_point", json!({"start": [100, 0], "through": [100.0 / 2f64.sqrt(), 100.0 / 2f64.sqrt()], "end": [0, 100]})),
+        ("sketch.line", json!({"points": [[0, 100], [-300, 100]]})),
+    ] {
+        let r = s.execute(cmd, &p).unwrap();
+        ids.extend(r["created"]["curves"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()));
+    }
+    s.execute("sketch.finish", &json!({})).unwrap();
+    s.execute(
+        "frame.member",
+        &json!({"sketch": "Rail", "lines": ids, "continuous": true, "profile": {"kind": "round_tube", "diameter": 42.4, "wall": 3.2}}),
+    )
+    .unwrap();
+    let list = s.execute("frame.cut_list", &json!({})).unwrap();
+    let items = list["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{list}");
+    let want = 200.0 + 100.0 * std::f64::consts::FRAC_PI_2 + 300.0;
+    let length = items[0]["length"].as_f64().unwrap();
+    assert!((length - want).abs() < 1e-6, "{length} != {want}: {list}");
+    assert_eq!(items[0]["note"], "Bent: R100 90°", "{list}");
+    assert_eq!(items[0]["ends"][0]["angle"], 0.0, "square ends: {list}");
+    assert_eq!(items[0]["quantity"], 1);
+}

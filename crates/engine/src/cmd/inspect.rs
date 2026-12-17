@@ -428,9 +428,10 @@ fn measure(s: &mut Session, p: &Value) -> Result<Value> {
     for (measurement, body) in measurements.into_iter().zip(selected) {
         let source = body.definition_name();
         // Every body's material, measured or not: naming it takes no measuring.
-        let mut b = MeasuredBody { measurement, material: s.doc.body_material(source), density_g_cm3: None, mass_g: None, sheet_metal: None };
+        let material = if source == body.name { s.doc.model_body_material(body) } else { s.doc.body_material(source) };
+        let rho = s.doc.material_density(&material).unwrap_or(solidcraft_doc::DEFAULT_DENSITY);
+        let mut b = MeasuredBody { measurement, material, density_g_cm3: None, mass_g: None, sheet_metal: None };
         if let Some(v) = b.measurement.volume() {
-            let rho = s.doc.density(source);
             b.density_g_cm3 = Some(rho);
             b.mass_g = Some(v * rho / 1000.0);
         }
@@ -1206,7 +1207,7 @@ fn physical_material(s: &mut Session, p: &Value) -> Result<Value> {
         if doc.copy_material_sources_covered_by(b, &assigned) {
             doc.materials.remove(b);
             deferred_copies.push(b.as_str());
-        } else if canonical == solidcraft_doc::DEFAULT_MATERIAL && !doc.has_copy_material_lineage(b) {
+        } else if canonical == solidcraft_doc::DEFAULT_MATERIAL && !doc.inherits_material(b) {
             doc.materials.remove(b);
         } else {
             doc.materials.insert(b.clone(), canonical.clone());

@@ -286,6 +286,18 @@ pub struct MemberCut {
     pub ends: [Vec<EndCut>; 2],
     /// Whether its start and its end are coped (fitted round another member).
     pub coped: [bool; 2],
+    /// A bent member's bends, in path order; none for straight stock.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bends: Vec<Bend>,
+}
+
+/// One bend of a bent member, as the cut list gives it.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct Bend {
+    /// Its centreline radius (mm).
+    pub radius: f64,
+    /// How far it turns (degrees).
+    pub angle: f64,
 }
 
 /// The members of Frame Member `f` as built in `st`, measured on their bodies: each one's lengths
@@ -297,6 +309,32 @@ pub fn member_cuts_report(doc: &Document, st: &ModelState, f: &Feature) -> Resul
     };
     let vals = doc.evaluation_values();
     let description = super::frame_member::profile_regions(doc, &vals, st, profile).map(|r| r.description).unwrap_or_else(|_| f.name.clone());
+    // Bent or continuous stock: each member is its path's centreline length, square at both
+    // ends (such a member takes no corner, trim or end cut), with its bends.
+    if let Some(measures) = super::frame_member::path_measures(doc, st, f)? {
+        let mut out = Vec::new();
+        for (b, (length, bends)) in st.bodies.iter().filter(|b| b.feature == f.id).zip(measures) {
+            if !(length > 0.0 && length.is_finite()) {
+                continue;
+            }
+            let bends: Vec<Bend> = bends.into_iter().map(|(radius, turn)| Bend { radius, angle: turn.to_degrees() }).collect();
+            let shape: Vec<String> = bends.iter().map(|x| format!("R{:.1}@{:.2}", x.radius, x.angle)).collect();
+            let mirrored = if *mirror { "|mirrored" } else { "" };
+            let profile_key =
+                if shape.is_empty() { format!("{description}{mirrored}") } else { format!("{description}{mirrored}|bent {}", shape.join(" ")) };
+            out.push(MemberCut {
+                body: b.name.clone(),
+                profile_key,
+                description: description.clone(),
+                length,
+                short_length: length,
+                ends: [Vec::new(), Vec::new()],
+                coped: [false, false],
+                bends,
+            });
+        }
+        return Ok(out);
+    }
     let groups = crate::frame::member_groups(&f.kind);
     let mut out = Vec::new();
     for b in st.bodies.iter().filter(|b| b.feature == f.id) {
@@ -355,7 +393,16 @@ pub fn member_cuts_report(doc: &Document, st: &ModelState, f: &Feature) -> Resul
         }
         let short = |e: usize| if coped.get(e).copied().unwrap_or(false) { 0.0 } else { drop.get(e).copied().unwrap_or(0.0) };
         let short_length = (length - short(0) - short(1)).max(0.0);
-        out.push(MemberCut { body: b.name.clone(), profile_key, description: description.clone(), length, short_length, ends, coped });
+        out.push(MemberCut {
+            body: b.name.clone(),
+            profile_key,
+            description: description.clone(),
+            length,
+            short_length,
+            ends,
+            coped,
+            bends: Vec::new(),
+        });
     }
     Ok(out)
 }

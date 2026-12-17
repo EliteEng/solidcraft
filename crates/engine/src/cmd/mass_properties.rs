@@ -516,10 +516,10 @@ pub fn assembly(doc: &Document, state: &ModelState, every_placement: bool) -> Re
         for k in bodies_by_comp.get(&component).into_iter().flatten().copied() {
             let Some(body) = state.bodies.get(k) else { continue };
             let Some(s) = shape.get(&k) else { continue };
-            let density = doc.density(&body.name);
+            let density = doc.model_body_density(body);
             let mut entry = BodyMassEntry {
                 name: world_names.name(&body.name, component, &path),
-                material: doc.body_material(&body.name),
+                material: doc.model_body_material(body),
                 density_g_cm3: density,
                 closed: s.closed,
                 ..BodyMassEntry::default()

@@ -36,6 +36,18 @@ impl Piece {
     pub fn line_length(&self) -> Option<f64> {
         self.0.line_length()
     }
+
+    /// A bend's centreline radius and turn (radians); `None` for a line.
+    #[must_use]
+    pub fn bend(&self) -> Option<(f64, f64)> {
+        self.0.bend()
+    }
+
+    /// Its length along the centreline.
+    #[must_use]
+    pub fn centre_length(&self) -> f64 {
+        self.0.centre_length()
+    }
 }
 
 /// One finite straight stock segment.
