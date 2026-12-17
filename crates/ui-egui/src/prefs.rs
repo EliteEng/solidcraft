@@ -2530,12 +2530,30 @@ pub fn apply_network(p: &Prefs) {
 pub fn apply_new_design(app: &mut SolveApp) {
     app.seed_personal_materials();
     apply_new_design_units(app, &app.preferences.default_units.clone());
+    apply_new_design_material_on(&mut app.session, &app.preferences.default_material.clone());
 }
 
-/// Apply new-design defaults (personal materials and preferred units) directly to `session`.
+/// Apply new-design defaults (personal materials, preferred units and material) directly to `session`.
 pub(crate) fn apply_new_design_to_session(session: &mut solidcraft_engine::Session, materials: &[solidcraft_engine::doc::UserMaterial], p: &Prefs) {
     SolveApp::seed_personal_materials_on(materials, session);
     apply_new_design_units_on(session, &p.default_units);
+    apply_new_design_material_on(session, &p.default_material);
+}
+
+/// Give an untouched `session` the preferred material for bodies without one, when the design
+/// has that material (built-in, or copied in from the personal ones), without an undo step.
+pub(crate) fn apply_new_design_material_on(session: &mut solidcraft_engine::Session, material: &str) {
+    let wanted = Some(material.trim()).filter(|m| !m.is_empty()).and_then(|m| session.doc.material_name(m));
+    if !session.doc.features.is_empty() || session.doc.default_material == wanted {
+        return;
+    }
+    let saved = !session.is_dirty();
+    if session.execute("material.default", &json!({ "material": wanted })).is_ok() {
+        session.undo.pop();
+        if saved {
+            session.mark_saved();
+        }
+    }
 }
 
 /// What `drawing.create` run from the app starts from when it names no template: the preferred
@@ -5867,6 +5885,27 @@ mod tests {
         }
         super::reset_preferences(&mut app.preferences, super::PAGE_LAYOUT);
         assert!(!app.preferences.library_open);
+    }
+
+    /// A new design's bodies without a material are made of the preferred one, a personal
+    /// material copied in with it; the design stays clean and has no undo step for it. A design
+    /// with features keeps its own, and no preference leaves Default.
+    #[test]
+    fn a_new_design_takes_the_preferred_material() {
+        let grade = solidcraft_engine::doc::UserMaterial { name: "Grade 250".into(), density: 7.85, appearance: None, physical_card: None };
+        let mut p = super::Prefs { default_material: "grade 250".into(), ..Default::default() };
+        let mut s = solidcraft_engine::Session::default();
+        super::apply_new_design_to_session(&mut s, std::slice::from_ref(&grade), &p);
+        assert_eq!(s.doc.default_material.as_deref(), Some("Grade 250"));
+        assert!(!s.is_dirty() && s.undo.is_empty(), "a new design stays clean");
+        s.execute("solid.box", &serde_json::json!({"length": 10, "width": 10, "height": 10, "body_name": "Plate"})).unwrap();
+        assert_eq!(s.doc.body_material("Plate"), "Grade 250");
+        p.default_material = "Steel".into();
+        super::apply_new_design_to_session(&mut s, &[], &p);
+        assert_eq!(s.doc.default_material.as_deref(), Some("Grade 250"), "a design with features keeps its own");
+        let mut blank = solidcraft_engine::Session::default();
+        super::apply_new_design_to_session(&mut blank, &[], &super::Prefs::default());
+        assert_eq!(blank.doc.default_material, None);
     }
 
     #[test]
