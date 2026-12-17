@@ -8234,6 +8234,7 @@ impl Document {
             edgeless_bodies,
             triangle_edge_bodies,
             user_materials,
+            default_material,
             appearances,
             body_components,
             body_offsets,
@@ -8317,6 +8318,7 @@ impl Document {
             && *edgeless_bodies == other.edgeless_bodies
             && *triangle_edge_bodies == other.triangle_edge_bodies
             && *user_materials == other.user_materials
+            && *default_material == other.default_material
             && *body_components == other.body_components
             && *body_offsets == other.body_offsets
             && *cable_routes == other.cable_routes

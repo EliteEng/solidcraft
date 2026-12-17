@@ -2822,7 +2822,7 @@ impl Document {
                 n += 1;
             }
         }
-        for e in self.frame_profiles.iter_mut().flat_map(|lp| lp.exprs_mut()) {
+        for e in next.frame_profiles.iter_mut().flat_map(|lp| lp.exprs_mut()) {
             let r = expr::rename_reference(e, old, new);
             if r != e.as_str() {
                 *e = r.into();

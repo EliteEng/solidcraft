@@ -69,7 +69,7 @@ pub(super) fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
                     }
                 });
                 ui_kit::row(ui, tr!(app, "prefs.default_material"), |ui| {
-                    let mut names: Vec<String> = solidcraft_engine::doc::MATERIALS.iter().map(|(n, _)| (*n).to_string()).collect();
+                    let mut names: Vec<String> = solidcraft_engine::doc::MATERIALS.iter().map(|m| m.0.to_string()).collect();
                     for m in &app.personal_materials {
                         if !names.iter().any(|x| x.eq_ignore_ascii_case(&m.name)) {
                             names.push(m.name.clone());
