@@ -368,7 +368,7 @@ pub use crate::frame_corners::{CornerOverride, CornerType, MAX_GAP, MemberRef, c
 pub use crate::frame_plate::{PlateHoles, PlateMember, PlateShape, plate_member, plate_region};
 
 pub use crate::eval::nc1::{Nc1, Nc1Header, member_nc1};
-pub use crate::eval::weldment::{EndCut, MAX_WELD_EDGES, MemberCut, Weld, WeldPiece, member_cuts_report, member_frame, member_line, welds};
+pub use crate::eval::weldment::{Bend, EndCut, MAX_WELD_EDGES, MemberCut, Weld, WeldPiece, member_cuts_report, member_frame, member_line, welds};
 
 /// What the design keeps of its cut list: item numbers and descriptions, each by the item's
 /// grouping key (its section, lengths, end cuts and material), so a member added later takes a

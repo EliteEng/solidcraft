@@ -24,6 +24,10 @@ macro_rules! design_preferences {
             /// shows only during the hover, its eye and saved visibility unchanged. Off: a hover lights
             /// only an origin plane that is already drawn, as before.
             browser_hover_shows_origin: bool = true, PAGE_DESIGN => check_id("prefs.browser_hover_shows_origin");
+            /// The material of the bodies of a new design that have none of their own
+            /// (`material.default`): a built-in material or a personal one, copied in with the rest.
+            /// Empty (the default) leaves them Default, as before.
+            default_material: String = String::new(), PAGE_DESIGN;
             /// First or third angle for new drawings (third when not set, or set to one this version
             /// doesn't know).
             default_projection: Projection = Projection::Third, PAGE_DESIGN;

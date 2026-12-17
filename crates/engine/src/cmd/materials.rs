@@ -15,8 +15,8 @@ use crate::params::{bad, str_};
 use crate::schema::TypedContract;
 use crate::schema::appearance::LookReply;
 use crate::schema::materials::{
-    DensityComparison, MaterialCreateParams, MaterialDeleteParams, MaterialDeleted, MaterialEditParams, MaterialInspectParams, MaterialInspected,
-    MaterialReply,
+    DensityComparison, MaterialCreateParams, MaterialDefaultParams, MaterialDefaultSet, MaterialDeleteParams, MaterialDeleted, MaterialEditParams,
+    MaterialInspectParams, MaterialInspected, MaterialReply,
 };
 use crate::schema::output_schema_for;
 use crate::{Result, Session};
@@ -25,8 +25,16 @@ const CREATE_CONTRACT: TypedContract<MaterialCreateParams> = TypedContract::new(
 const EDIT_CONTRACT: TypedContract<MaterialEditParams> = TypedContract::new();
 const INSPECT_CONTRACT: TypedContract<MaterialInspectParams> = TypedContract::new();
 const DELETE_CONTRACT: TypedContract<MaterialDeleteParams> = TypedContract::new();
+const DEFAULT_CONTRACT: TypedContract<MaterialDefaultParams> = TypedContract::new();
 
 pub static COMMANDS: &[CommandSpec] = &[
+    CommandSpec::new("material.default", "Default Material", crate::checked!("material.default", set_default))
+        .icon("material")
+        .contract(&DEFAULT_CONTRACT)
+        .output(output_schema_for::<MaterialDefaultSet>)
+        .params(
+        "material?: a built-in material or one this design defines, the material of every body that has none of its own and inherits none (a copy's seed's, a frame member's library profile's); null or Default clears it. A body given Default keeps Default",
+    ),
     CommandSpec::new("material.create", "New Physical Material", crate::checked!("material.create", create))
         .icon("material")
         .contract(&CREATE_CONTRACT)
@@ -260,9 +268,18 @@ fn uses(s: &Session, name: &str) -> (Vec<String>, Vec<String>) {
 fn move_uses(s: &mut Session, from: &str, to: &str) {
     let columns = material_columns(s);
     let d = s.doc_mut();
+    // The design's default and its library profiles name it too.
+    if d.default_material.as_deref().is_some_and(|m| m.trim().eq_ignore_ascii_case(from)) {
+        d.default_material = (to != DEFAULT_MATERIAL).then(|| to.to_string());
+    }
+    for e in &mut d.frame_profiles {
+        if e.material.as_deref().is_some_and(|m| m.trim().eq_ignore_ascii_case(from)) {
+            e.material = (to != DEFAULT_MATERIAL).then(|| to.to_string());
+        }
+    }
     let bodies: Vec<String> = d.materials.iter().filter(|(_, m)| m.eq_ignore_ascii_case(from)).map(|(b, _)| b.clone()).collect();
     for b in bodies {
-        if to == DEFAULT_MATERIAL && !d.has_copy_material_lineage(&b) {
+        if to == DEFAULT_MATERIAL && !d.inherits_material(&b) {
             d.materials.remove(&b);
         } else {
             d.materials.insert(b, to.to_string());
@@ -332,6 +349,14 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
             }
             Some(r)
         }
+        None if s.doc.default_material.as_deref().is_some_and(|m| m.trim().eq_ignore_ascii_case(&name)) => {
+            return Err(bad(
+                cmd,
+                format!(
+                    "`{name}` is the design's default material: give `replace` (another material for it), or change the default first (material.default)"
+                ),
+            ));
+        }
         None if bodies.is_empty() && rows.is_empty() => None,
         None => {
             let mut used: Vec<String> =
@@ -349,4 +374,20 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     }
     s.doc_mut().user_materials.remove(i);
     reply(cmd, MaterialDeleted { deleted: name, replaced_by: replace, bodies, param_warnings: Vec::new() })
+}
+
+fn set_default(s: &mut Session, p: &Value) -> Result<Value> {
+    let cmd = "material.default";
+    let to = match str_(p, "material").map(str::trim).filter(|m| !m.is_empty()) {
+        None => None,
+        Some(m) => {
+            let name = s.doc.material_name(m).ok_or_else(|| bad(cmd, format!("unknown material `{m}` (see material.list)")))?;
+            (name != DEFAULT_MATERIAL).then_some(name)
+        }
+    };
+    if s.doc.default_material != to {
+        s.doc_mut().default_material = to.clone();
+        s.refresh();
+    }
+    reply(cmd, MaterialDefaultSet { default_material: to, param_warnings: Vec::new() })
 }

@@ -1052,7 +1052,7 @@ impl<'a> Tree<'a> {
             Some(_) => {}
             None => {
                 for body in self.own_bodies(id) {
-                    push_once(&mut names, self.doc.body_material(&body.name));
+                    push_once(&mut names, self.doc.model_body_material(body));
                 }
             }
         }
@@ -1166,7 +1166,7 @@ impl<'a> Tree<'a> {
             None => 0.0,
         };
         // A negative volume (a body inside out) is unknown, never a negative mass.
-        body.volume().map(|v| (v - holes) * scale).filter(|v| *v >= 0.0).map(|v| (v * self.doc.density(&body.name) / 1000.0, 1))
+        body.volume().map(|v| (v - holes) * scale).filter(|v| *v >= 0.0).map(|v| (v * self.doc.model_body_density(body) / 1000.0, 1))
     }
 }
 

@@ -1,0 +1,42 @@
+{
+  "en": {
+    "cmd.material.default": "Default Material",
+    "prefs.default_material": "Material of new designs",
+    "prefs.default_material_tip": "Bodies of a new design that have no material of their own are made of this one. Pick a built-in material or one of your personal materials; Default leaves them Default."
+  },
+  "ar": {
+    "cmd.material.default": "المادة الافتراضية",
+    "prefs.default_material": "مادة التصاميم الجديدة",
+    "prefs.default_material_tip": "الأجسام في تصميم جديد التي ليس لها مادة خاصة بها تُصنع من هذه المادة. اختر مادة مدمجة أو إحدى موادك الشخصية؛ الافتراضي يتركها على المادة الافتراضية."
+  },
+  "he": {
+    "cmd.material.default": "חומר ברירת מחדל",
+    "prefs.default_material": "חומר לתכנונים חדשים",
+    "prefs.default_material_tip": "גופים בתכנון חדש שאין להם חומר משלהם עשויים מחומר זה. בחרו חומר מובנה או אחד מהחומרים האישיים שלכם; ברירת מחדל משאירה אותם בברירת המחדל."
+  },
+  "ja": {
+    "cmd.material.default": "既定の材料",
+    "prefs.default_material": "新しい設計の材料",
+    "prefs.default_material_tip": "独自の材料を持たない新しい設計のボディは、この材料になります。組み込みの材料または個人用の材料を選択します。既定のままにすると既定の材料のままです。"
+  },
+  "vi": {
+    "cmd.material.default": "Vật liệu mặc định",
+    "prefs.default_material": "Vật liệu của thiết kế mới",
+    "prefs.default_material_tip": "Các thân trong thiết kế mới không có vật liệu riêng sẽ dùng vật liệu này. Chọn vật liệu có sẵn hoặc vật liệu cá nhân của bạn; Mặc định giữ nguyên vật liệu mặc định."
+  },
+  "zh": {
+    "cmd.material.default": "默认材料",
+    "prefs.default_material": "新设计的材料",
+    "prefs.default_material_tip": "新设计中没有自身材料的实体将使用此材料。选择内置材料或您的个人材料；选择默认则保持默认材料。"
+  },
+  "de": {
+    "cmd.material.default": "Standardmaterial",
+    "prefs.default_material": "Material neuer Konstruktionen",
+    "prefs.default_material_tip": "Körper einer neuen Konstruktion ohne eigenes Material bestehen aus diesem. Wählen Sie ein integriertes oder eines Ihrer persönlichen Materialien; Standard lässt sie beim Standardmaterial."
+  },
+  "ko": {
+    "cmd.material.default": "기본 재질",
+    "prefs.default_material": "새 설계의 재질",
+    "prefs.default_material_tip": "자체 재질이 없는 새 설계의 바디는 이 재질로 만들어집니다. 기본 제공 재질이나 개인 재질을 선택하세요. 기본값은 기본 재질로 둡니다."
+  }
+}

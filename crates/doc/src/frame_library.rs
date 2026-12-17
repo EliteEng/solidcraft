@@ -446,6 +446,20 @@ pub struct LibraryFile {
     /// [`LIBRARY_FILE_FORMAT`].
     pub format: String,
     pub profiles: Vec<LibraryProfile>,
+    /// The materials its profiles name, with their densities, so a design that hasn't got one
+    /// gets it when the profile is imported and its members weigh what they should.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub materials: Vec<LibraryMaterial>,
+}
+
+/// A material a library file's profiles are made of: its name, as the profiles name it, and its
+/// density.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryMaterial {
+    pub name: String,
+    /// Density (g/cm³).
+    pub density_g_cm3: f64,
 }
 
 impl LibraryFile {
@@ -454,6 +468,7 @@ impl LibraryFile {
         LibraryFile {
             format: LIBRARY_FILE_FORMAT.to_string(),
             profiles: profiles.into_iter().map(|e| LibraryProfile { id: String::new(), ..e }).collect(),
+            materials: Vec::new(),
         }
     }
 
@@ -474,6 +489,22 @@ impl LibraryFile {
             e.check().map_err(|err| invalid(format!("profile `{}`: {err}", e.name)))?;
             if !seen.insert(e.name.to_lowercase()) {
                 return Err(invalid(format!("the library file names `{}` twice", e.name)));
+            }
+        }
+        if file.materials.len() > crate::MAX_USER_MATERIALS {
+            return Err(invalid(format!("a library file holds at most {} materials", crate::MAX_USER_MATERIALS)));
+        }
+        let mut seen = std::collections::HashSet::new();
+        for m in &file.materials {
+            let name = m.name.trim();
+            if name.is_empty() || name.len() > MAX_LIBRARY_TEXT {
+                return Err(invalid(format!("a material's name must be 1 to {MAX_LIBRARY_TEXT} bytes")));
+            }
+            if !crate::valid_density(m.density_g_cm3) {
+                return Err(invalid(format!("material `{name}`: its density is not a usable g/cm³")));
+            }
+            if !seen.insert(name.to_lowercase()) {
+                return Err(invalid(format!("the library file names material `{name}` twice")));
             }
         }
         Ok(file)
@@ -506,6 +537,14 @@ impl crate::Document {
     /// The ids of the features whose members are made from library profile `id`.
     pub fn features_using_library_profile(&self, id: &str) -> Vec<u64> {
         self.features.iter().filter(|f| f.kind.library_profile() == Some(id)).map(|f| f.id).collect()
+    }
+
+    /// The material of the library profile frame member `feature` is made from, when it names
+    /// one: a member is its stock's material unless it is given another.
+    pub fn library_material_of(&self, feature: u64) -> Option<&str> {
+        let f = self.feature(feature).filter(|f| !f.suppressed)?;
+        let profile = self.library_profile(f.kind.library_profile()?)?;
+        profile.material.as_deref().map(str::trim).filter(|m| !m.is_empty())
     }
 }
 

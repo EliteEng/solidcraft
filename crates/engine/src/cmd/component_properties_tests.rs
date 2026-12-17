@@ -1477,3 +1477,39 @@ fn a_body_of_unknown_inertia_keeps_the_total_null_and_reports_the_partial_tensor
     let schema = output_schema_for::<PropertiesResult>();
     assert!(conforms(schema.as_value(), schema.as_value(), &r), "{r} doesn't match {}", schema.as_value());
 }
+
+/// A design's default material is the material of every body that has none of its own, and sets
+/// its mass. Default given to a body stays Default; a rename carries the default with it; the
+/// default isn't deleted without a replacement; undo and save keep it; clearing it brings Default
+/// back.
+#[test]
+fn a_designs_default_material_is_the_material_of_bodies_without_one() {
+    let mut s = Session::default();
+    run(&mut s, "solid.box", json!({"length": 10, "width": 10, "height": 10, "body_name": "Pad"}));
+    run(&mut s, "solid.box", json!({"length": 10, "width": 10, "height": 10, "x": 20, "body_name": "Spare"}));
+    assert_eq!(s.doc.body_material("Pad"), solidcraft_doc::DEFAULT_MATERIAL);
+    run(&mut s, "material.create", json!({"name": "Grade 250", "density_g_cm3": 7.85}));
+    let set = run(&mut s, "material.default", json!({"material": "grade 250"}));
+    assert_eq!(set["default_material"], "Grade 250", "named as the design spells it: {set}");
+    assert_eq!(s.doc.body_material("Pad"), "Grade 250");
+    close(&mass(&mut s), 2.0 * 7.85);
+    // Default given on purpose stays, and another material wins.
+    run(&mut s, "material.assign", json!({"bodies": ["Spare"], "material": "Default"}));
+    assert_eq!(s.doc.body_material("Spare"), solidcraft_doc::DEFAULT_MATERIAL);
+    run(&mut s, "material.assign", json!({"bodies": ["Pad"], "material": "Aluminum"}));
+    assert_eq!(s.doc.body_material("Pad"), "Aluminum");
+    run(&mut s, "material.assign", json!({"bodies": ["Pad"], "material": "Default"}));
+    run(&mut s, "material.assign", json!({"bodies": ["Spare"], "material": "Grade 250"}));
+    // A rename carries the default; deleting it needs a replacement.
+    run(&mut s, "material.edit", json!({"material": "Grade 250", "name": "AS/NZS 3678-250"}));
+    assert_eq!(s.doc.default_material.as_deref(), Some("AS/NZS 3678-250"));
+    assert!(s.execute("material.delete", &json!({"material": "AS/NZS 3678-250"})).is_err(), "the default isn't deleted without a replacement");
+    // Saved and opened again, undone and cleared.
+    let mut t = Session::new(solidcraft_doc::Document::from_json(&s.doc.to_json()).unwrap());
+    assert_eq!(t.doc.default_material.as_deref(), Some("AS/NZS 3678-250"));
+    run(&mut t, "material.default", json!({"material": null}));
+    assert_eq!(t.doc.body_material("Pad"), solidcraft_doc::DEFAULT_MATERIAL);
+    run(&mut t, "edit.undo", json!({}));
+    assert_eq!(t.doc.default_material.as_deref(), Some("AS/NZS 3678-250"));
+    assert!(t.execute("material.default", &json!({"material": "Unobtainium"})).is_err());
+}

@@ -565,6 +565,26 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
     if wanted.is_empty() {
         return Err(bad(cmd, "the library file has no profiles"));
     }
+    // The materials the profiles name: one the design hasn't got comes from the file, with its
+    // density, so their members weigh what they should; one neither has is a warning.
+    let mut new_materials: Vec<solidcraft_doc::UserMaterial> = Vec::new();
+    let mut param_warnings = Vec::new();
+    for e in &wanted {
+        let Some(name) = e.material.as_deref().map(str::trim).filter(|m| !m.is_empty()) else { continue };
+        if s.doc.material_name(name).is_some() || new_materials.iter().any(|m| m.name.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        match file.materials.iter().find(|m| m.name.trim().eq_ignore_ascii_case(name)) {
+            Some(m) => new_materials.push(solidcraft_doc::UserMaterial { name: m.name.trim().to_string(), density: m.density_g_cm3, appearance: None, physical_card: None }),
+            None => param_warnings.push(format!(
+                "{}: its material `{name}` is in neither the design nor the library file, so its members are the default material until one of that name is made (material.create)",
+                e.name
+            )),
+        }
+    }
+    if s.doc.user_materials.len() + new_materials.len() > solidcraft_doc::MAX_USER_MATERIALS {
+        return Err(bad(cmd, format!("a design holds at most {} materials of its own", solidcraft_doc::MAX_USER_MATERIALS)));
+    }
     let mut lib = s.doc.frame_profiles.clone();
     let mut profiles = Vec::new();
     for e in wanted {
@@ -574,12 +594,13 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
         let name = lib.iter().find(|x| x.id == id).map(|x| x.name.clone()).unwrap_or_default();
         profiles.push(ImportedOut { from, id, name, reused });
     }
-    if lib != s.doc.frame_profiles {
+    if lib != s.doc.frame_profiles || !new_materials.is_empty() {
+        s.doc_mut().user_materials.extend(new_materials);
         s.doc_mut().frame_profiles = lib;
         s.doc_mut().note_library_ids();
         s.refresh();
     }
-    reply(cmd, LibraryImportResult { profiles, param_warnings: Vec::new() })
+    reply(cmd, LibraryImportResult { profiles, param_warnings })
 }
 
 /// `file` as a reply, written to `path` when there is one.
@@ -608,7 +629,9 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad(cmd, "the library is empty: there is nothing to export"));
     }
     let profiles = entries.iter().map(|e| e.portable(mm(s)).map_err(|err| bad(cmd, format!("{}: {err}", e.name)))).collect::<Result<Vec<_>>>()?;
-    write_library(cmd, &LibraryFile::new(profiles), a.path)
+    let mut file = LibraryFile::new(profiles);
+    file.materials = library_materials(s, &file.profiles);
+    write_library(cmd, &file, a.path)
 }
 
 fn personal_list(_s: &mut Session, p: &Value) -> Result<Value> {
@@ -746,4 +769,17 @@ fn personal_export(_s: &mut Session, p: &Value) -> Result<Value> {
     // app fills it from `names` and writes it to `path`.
     let library = LibraryFileJson(json!({"format": library::LIBRARY_FILE_FORMAT, "profiles": []}));
     reply(cmd, LibraryExportResult { library, names, path: a.path, param_warnings: Vec::new() })
+}
+
+/// The design's own materials `profiles` name, with their densities, for a library file: a
+/// built-in material needs none, as every design has it.
+fn library_materials(s: &Session, profiles: &[LibraryProfile]) -> Vec<library::LibraryMaterial> {
+    let mut out: Vec<library::LibraryMaterial> = Vec::new();
+    for name in profiles.iter().filter_map(|e| e.material.as_deref()) {
+        let Some(m) = s.doc.user_material(name.trim()) else { continue };
+        if !out.iter().any(|o| o.name.eq_ignore_ascii_case(&m.name)) {
+            out.push(library::LibraryMaterial { name: m.name.clone(), density_g_cm3: m.density });
+        }
+    }
+    out
 }

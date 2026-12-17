@@ -215,6 +215,19 @@ pub(super) fn member_pivot(doc: &Document, vals: &BTreeMap<String, Value>, f: &F
     Ok(plane.origin + plane.x * centre.x + plane.y * centre.y + (data.b - data.a) * 0.5)
 }
 
+/// Each path member's centreline length and bends (centreline radius, turn in radians), in the
+/// order [`evaluate`] makes their bodies.
+pub(super) fn measures(doc: &Document, vals: &BTreeMap<String, Value>, f: &Feature, st: &ModelState) -> Result<Vec<(f64, Vec<(f64, f64)>)>> {
+    let Layout { paths, .. } = layout(doc, vals, f, st)?;
+    paths
+        .iter()
+        .map(|path| {
+            let geometry: Vec<PieceData> = path.iter().map(|p| p.geometry).collect();
+            solidcraft_feature_frames::frames_route::stock_path_measure(&geometry).map_err(|e| path_error(path, e))
+        })
+        .collect()
+}
+
 /// Path identities in the same order evaluate emits them; no later cut pieces.
 pub(super) fn member_parts(st: &ModelState, kind: &FeatureKind) -> Result<(Vec<String>, frame::LaterPieces)> {
     check_options(kind)?;

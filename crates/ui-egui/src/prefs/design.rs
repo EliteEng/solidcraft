@@ -17,6 +17,7 @@ pub(super) fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
     let t = Tokens::get();
     let label_width = [
         "ui.units_of_new_designs",
+        "prefs.default_material",
         "ui.length_decimals",
         "ui.angle_decimals",
         "ui.mass_unit",
@@ -66,6 +67,31 @@ pub(super) fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
                         app.preferences.default_units = (*unit).into();
                         default_units_changed(app);
                     }
+                });
+                ui_kit::row(ui, tr!(app, "prefs.default_material"), |ui| {
+                    let mut names: Vec<String> = solidcraft_engine::doc::MATERIALS.iter().map(|(n, _)| (*n).to_string()).collect();
+                    for m in &app.personal_materials {
+                        if !names.iter().any(|x| x.eq_ignore_ascii_case(&m.name)) {
+                            names.push(m.name.clone());
+                        }
+                    }
+                    let current = app.preferences.default_material.clone();
+                    let shown = if current.trim().is_empty() { solidcraft_engine::doc::DEFAULT_MATERIAL.to_string() } else { current.clone() };
+                    ui_kit::settings_control_width(ui, t.space_24 * 9.0 + t.space_4, |ui| {
+                        let response = ui_kit::dropdown_menu(ui, "pref_default_material", &shown, |ui| {
+                            for name in &names {
+                                if ui_kit::list_picker(ui, name, name, name.eq_ignore_ascii_case(&shown)).clicked() {
+                                    let chosen = if name == solidcraft_engine::doc::DEFAULT_MATERIAL { String::new() } else { name.clone() };
+                                    if chosen != app.preferences.default_material {
+                                        app.preferences.default_material = chosen;
+                                        default_units_changed(app);
+                                    }
+                                }
+                            }
+                        });
+                        crate::scenario::publish_target("prefs:default_material", response.rect);
+                        response.backing_on_hover_text(tr!(app, "prefs.default_material_tip"));
+                    });
                 });
                 ui_kit::row(ui, tr!(app, "ui.length_decimals"), |ui| {
                     ui.scope(|ui| {
