@@ -1297,3 +1297,69 @@ fn balloon_edit_moves_tip_and_along_and_resets_to_edge() {
     run(&mut s, "edit.undo", json!({}));
     assert!(read(&mut s, &balloon_str)["record"].get("tip").is_none());
 }
+
+/// A mitred 600 x 400 frame of 40 mm tube in the design itself, beside a placed plate, seen from above
+/// on a sheet with a parts list and a cut list: the session, the view, the plate's occurrence and the lists.
+fn framed() -> (Session, u64, u64, [String; 2]) {
+    let mut s = Session::default();
+    let part = s.execute("component.create", &json!({"name": "Plate"})).unwrap()["occurrence"].as_u64().unwrap();
+    s.execute("solid.box", &json!({"length": 50, "width": 50, "height": 10, "corner": [1000, 0, 0]})).unwrap();
+    s.execute("component.activate", &json!({"component": 0})).unwrap();
+    s.execute("sketch.create", &json!({"plane": "XY", "name": "Frame"})).unwrap();
+    s.execute("sketch.rectangle.two_point", &json!({"p0": [0, 0], "p1": [600, 400]})).unwrap();
+    s.execute("sketch.finish", &json!({})).unwrap();
+    let tube = json!({"kind": "rect_tube", "width": 40, "height": 40, "wall": 3});
+    s.execute("frame.member", &json!({"sketch": "Frame", "profile": tube, "corner": "mitre"})).unwrap();
+    s.execute("drawing.create", &json!({})).unwrap();
+    let view = s.execute("drawing.view.base", &json!({"sheet": "Sheet 1", "view": "top", "scale": "1:10", "position_mm": [200, 150]})).unwrap();
+    let view = ids::decode(view["view"].as_str().unwrap()).unwrap();
+    let lists = ["parts_list", "cut_list"]
+        .map(|kind| run(&mut s, "drawing.table.add", json!({"sheet": "Sheet 1", "kind": kind}))["table"].as_str().unwrap().to_string());
+    (s, view, part, lists)
+}
+
+/// On one sheet with both lists, the plate's balloon reads the parts list in a circle, and the frame
+/// members' read the cut list in hexagons: the rails, longest, are item 1 and the posts item 2, in the
+/// table's own numbers. Renumbered, they follow; the parts list can't number a member, nor the cut list
+/// the plate; and the cut list deleted, its balloon stays without a number.
+#[test]
+fn a_cut_list_numbers_the_designs_frame_members_beside_a_parts_list() {
+    let (mut s, view, part, [parts, cut]) = framed();
+    let v = json!(ids::encode(view));
+    let plate = run(&mut s, ADD, json!({"view": v, "edge": {"point": [1025, 0, 0], "path": [part]}, "at": [60, 40]}));
+    assert_eq!((&plate["parts_list"], &plate["item"]), (&json!(parts), &json!("1")), "{plate}");
+    let rail = run(&mut s, ADD, json!({"view": v, "edge": [300, -20, 14], "at": [0, -40]}));
+    assert_eq!((&rail["parts_list"], &rail["item"], &rail["occurrence"]), (&json!(cut), &json!("1"), &json!([])), "{rail}");
+    let post = run(&mut s, ADD, json!({"view": v, "edge": [-20, 200, 14], "at": [-90, 0], "parts_list": cut}));
+    assert_eq!(post["item"], json!("2"), "{post}");
+    let id = |r: &Value| r["balloon"].as_str().unwrap().to_string();
+    let sides = |s: &mut Session, r: &Value| {
+        let (group, word) = on_sheet(s, &id(r));
+        let outline = items_of(&group, "stroke").into_iter().find(|item| item["closed"] == json!(true)).unwrap().clone();
+        let shown = items_of(&group, "text")[0]["text"].clone();
+        assert_eq!((&word["row_status"], &word["item"]), (&json!("ok"), &shown), "{word}");
+        (outline["path"].as_array().unwrap().iter().filter(|seg| seg.get("a").is_some()).count(), shown)
+    };
+    assert_eq!(sides(&mut s, &plate), (0, json!("1")), "a circle");
+    assert_eq!(sides(&mut s, &rail), (6, json!("1")), "a hexagon");
+    assert_eq!(sides(&mut s, &post), (6, json!("2")));
+
+    // The numbers are the design's to change, and the balloons follow.
+    s.execute("frame.cut_list.renumber", &json!({"order": "current"})).unwrap();
+    s.doc_mut().cut_list.numbers.values_mut().for_each(|n| *n = 3 - *n);
+    assert_eq!((sides(&mut s, &rail).1, sides(&mut s, &post).1), (json!("2"), json!("1")));
+
+    let e = refused(&mut s, EDIT, json!({"balloon": id(&rail), "set": {"parts_list": parts}}));
+    assert!(e.contains("own body"), "{e}");
+    let wrong = run(&mut s, ADD, json!({"view": v, "edge": {"point": [1025, 0, 0], "path": [part]}, "at": [60, 0], "parts_list": cut}));
+    assert_eq!(wrong["row_status"], json!("no_row"), "{wrong}");
+    assert!(wrong["warnings"][0].as_str().is_some_and(|w| w.contains("cut list")), "{wrong}");
+
+    s.execute("drawing.table.delete", &json!({"table": cut})).unwrap();
+    let left = read(&mut s, &id(&rail));
+    assert_eq!(
+        (&left["row_status"], left.get("item"), &left["record"]["edge"]["body"]),
+        (&json!("no_list"), None, &rail["record"]["edge"]["body"]),
+        "{left}"
+    );
+}

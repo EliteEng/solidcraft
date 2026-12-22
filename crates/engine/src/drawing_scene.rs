@@ -2362,7 +2362,8 @@ fn drawn_balloons(
     let on: Vec<(u64, u64)> = balloons.iter().map(|balloon| (balloon.id, balloon.view)).collect();
     let read = read_with(s, sessions, d, &on, solidcraft_doc::Document::resolve_balloons);
     let records: Vec<&Balloon> = balloons.iter().map(|balloon| balloon.as_ref()).collect();
-    let rows = balloon_rows(d, &records, |source| s.source_design(d, source));
+    let rows = balloon_rows(d, &records, |source| s.source_design(d, source), |list| crate::drawing_table_paper::cut_items(s, d, list));
+    use crate::drawing_balloon_paper::{Outline, balloon_group};
     let one = |(at, (balloon, row)): (usize, (&Balloon, RowRead))| {
         let unread = || dimension::Status::Unmeasurable(format!("balloon {} can't be read", ids::encode(balloon.id)));
         let resolved = read.as_ref().ok().and_then(|all| all.get(at));
@@ -2389,9 +2390,9 @@ fn drawn_balloons(
         }
         let (Some(resolved), Some((frame, group))) = (resolved, frame(view)) else { return DrawnDimension { row: Some(row), ..base } };
         let tip = balloon.tip.map(Vec2::from).or_else(|| resolved.point.map(|p| frame.to_paper(p)));
+        let outline = if d.is_cut_balloon(balloon) { Outline::Hexagon } else { Outline::Circle };
         // Centred on the view, as its frame is: the scene moves it to the view's centre.
-        let paper =
-            crate::drawing_balloon_paper::balloon_group(balloon, row.item(), tip, LineKind::Thin.width_mm(group), lettering, d.dimension_text_mm());
+        let paper = balloon_group(balloon, outline, row.item(), tip, LineKind::Thin.width_mm(group), lettering, d.dimension_text_mm());
         let why = base.why.clone().or(paper.why);
         DrawnDimension {
             row: Some(row),
@@ -2411,11 +2412,13 @@ fn drawn_balloons(
 pub(crate) fn row_why(row: &RowRead) -> Option<String> {
     let why = match row {
         RowRead::Item { .. } => return None,
-        RowRead::NoList(choices) if choices.is_empty() => "it has no parts list to read",
+        RowRead::NoList(choices) if choices.is_empty() => "it has no parts list to read, nor a cut list for a frame member",
         RowRead::NoList(_) => "it names no parts list, and its sheet and drawing have more than one",
         RowRead::Unlisted { why: Unlisted::NotFound, .. } => "its parts list can't be read for its part",
         RowRead::Unlisted { why: Unlisted::Reference, .. } => "it points at a reference, which no parts list counts",
         RowRead::Unlisted { why: Unlisted::NoRow, .. } => "its parts list has no row for its part",
+        RowRead::Uncut { why: None, .. } => "its cut list has no item for its body: a cut list numbers the design's own frame members",
+        RowRead::Uncut { why: Some(why), .. } => return Some(format!("its cut list can't be read: {why}")),
         RowRead::Unread { why, .. } => return Some(format!("its parts list can't be read: {why}")),
     };
     Some(why.to_string())

@@ -4,19 +4,22 @@
 //! part, or says what it lost, and it never moves to another part.
 //!
 //! - **The part** it numbers is the occurrence its edge's body is placed through: the full path,
-//!   from the top. A body of the design itself is not a placed part, so no balloon points at one.
+//!   from the top. A body of the design itself is not a placed part: only a cut list numbers it, by the
+//!   frame member it is.
 //! - **The arrow** ends on the middle of its edge, whichever way the kernel runs the edge.
 //! - **The balloon** sits at a place on paper, in millimetres from its view's centre, so it moves
 //!   with the view and not with the model.
 //!
-//! The number a balloon shows comes from a parts list, worked out and never saved: the one it names,
-//! else its sheet's only one, else the drawing's only one ([`Drawing::parts_list_for`]). It keeps the
+//! The number a balloon shows comes from a parts list or a cut list, worked out and never saved: the
+//! one it names, else its sheet's only one, else the drawing's only one ([`Drawing::list_for`]). Naming
+//! none, it reads a parts list on a placed part and a cut list on a body of the design. It keeps the
 //! balloon whatever becomes of the row. A parts list's editor shows how many balloons point at each of
 //! its rows ([`balloons_by_row`]), worked out the same way.
 //!
 //! The rules, beside the record's: a balloon is on one of the drawing's views; its edge reference
-//! keeps a dimension's rules, with an occurrence path of 1 to [`crate::MAX_PLACEMENT_DEPTH`] ids; its place
-//! is on paper ([`is_paper_coordinate`]); the list it names is one of the drawing's parts lists; at
+//! keeps a dimension's rules, with an occurrence path of up to [`crate::MAX_PLACEMENT_DEPTH`] ids; its place
+//! is on paper ([`is_paper_coordinate`]); the list it names is one of the drawing's parts lists or cut
+//! lists, a cut list when its edge has no occurrence path; at
 //! most [`MAX_BALLOONS`] balloons, listed by id.
 //!
 //! [`Document::resolve_balloons`] finds each balloon's edge again as a dimension's is found
@@ -36,13 +39,23 @@ use solidcraft_geom::table::Ballooned;
 
 use super::by_id::Record;
 use super::dimension::{Lookup, ModelEdge, Status, check_edge};
-use super::table::{Kind, PartsList, SheetTable};
+use super::table::{CutList, Kind, PartsList, SheetTable};
 use super::{Drawing, require};
 use crate::bom::{self, Bom, Tree, Unlisted, item_text};
 use crate::{DocError, Document, Model, ModelState, Result, ids};
 
 /// The most balloons a drawing may have.
 pub const MAX_BALLOONS: usize = 10_000;
+
+/// Why a balloon on a body of the design itself reads no parts list.
+pub const OWN_BODY: &str = "a balloon points at a part placed as a component of an assembly: an edge with no `path` is on the design's own body, so place the part as a component and give its occurrence in the edge's `path`, or, for a frame member, number it from a cut list on the drawing";
+
+/// The table a balloon reads its number from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum List {
+    Parts(PartsList),
+    Cut(CutList),
+}
 
 /// One balloon of a drawing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -57,7 +70,7 @@ pub struct Balloon {
     pub edge: ModelEdge,
     /// The balloon's centre, in millimetres of paper from its view's centre.
     pub at: [f64; 2],
-    /// The parts list it names, when it names one.
+    /// The parts list or cut list it names, when it names one.
     #[serde(default, with = "crate::ids::option", skip_serializing_if = "Option::is_none")]
     pub parts_list: Option<u64>,
     /// Where on its edge its arrow ends, as a part of the edge's length from its start (#22195);
@@ -84,17 +97,27 @@ impl Record for Balloon {
 }
 
 impl Drawing {
-    /// The parts list balloon `b` reads, by its id: the one it names, else its sheet's only one, else
-    /// the drawing's only one. With none to go by, the lists it could name, by id.
-    pub fn parts_list_for(&self, b: &Balloon) -> std::result::Result<(u64, PartsList), Vec<u64>> {
+    /// The parts list or cut list balloon `b` reads, by its id: the one it names, else its sheet's only
+    /// one, else the drawing's only one, of the parts lists on a placed part and of the cut lists on a
+    /// body of the design. With none to go by, the lists it could name, by id.
+    pub fn list_for(&self, b: &Balloon) -> std::result::Result<(u64, List), Vec<u64>> {
         let list = |t: &SheetTable| match t.kind {
-            Kind::PartsList(list) => Some((t.id, list)),
-            Kind::Revision | Kind::CutList(_) => None,
+            Kind::PartsList(list) => Some(List::Parts(list)),
+            Kind::CutList(list) => Some(List::Cut(list)),
+            Kind::Revision => None,
         };
-        let lists: Vec<(u64, u64, PartsList)> = self.tables.iter().filter_map(|t| list(t).map(|(id, l)| (id, t.sheet, l))).collect();
-        if let Some(named) = lists.iter().find(|(id, ..)| Some(*id) == b.parts_list) {
-            return Ok((named.0, named.2));
+        if let Some(named) = b.parts_list.and_then(|id| self.tables.by_id(id))
+            && let Some(of) = list(named)
+        {
+            return Ok((named.id, of));
         }
+        let own_body = b.edge.path.is_empty();
+        let lists: Vec<(u64, u64, List)> = self
+            .tables
+            .iter()
+            .filter_map(|t| list(t).map(|l| (t.id, t.sheet, l)))
+            .filter(|(_, _, l)| matches!(l, List::Cut(_)) == own_body)
+            .collect();
         let sheet = self.view(b.view).map(|v| v.sheet);
         let mut on_sheet = lists.iter().filter(|(_, on, _)| Some(*on) == sheet);
         if let (Some(only), None) = (on_sheet.next(), on_sheet.next()) {
@@ -106,14 +129,20 @@ impl Drawing {
         }
     }
 
-    /// The balloons each parts list counts ([`Self::parts_list_for`]), by the list's id: each balloon's
+    /// Whether balloon `b` is a cut list's, which is drawn as a hexagon: it reads one, or it is on a
+    /// body of the design, which only a cut list numbers.
+    pub fn is_cut_balloon(&self, b: &Balloon) -> bool {
+        b.edge.path.is_empty() || matches!(self.list_for(b), Ok((_, List::Cut(_))))
+    }
+
+    /// The balloons each parts list or cut list counts ([`Self::list_for`]), by the list's id: each balloon's
     /// list worked out once. A list whose filter shows only what its sheet's balloons read
     /// ([`Ballooned::Sheet`]) counts only the balloons on its sheet. A balloon with no list to go by
     /// reads none.
     pub fn balloons_by_list(&self) -> HashMap<u64, Vec<&Balloon>> {
         let mut by_list: HashMap<u64, Vec<&Balloon>> = HashMap::new();
         for b in &self.balloons {
-            let Ok((list, _)) = self.parts_list_for(b) else { continue };
+            let Ok((list, _)) = self.list_for(b) else { continue };
             let sheet_only = self.tables.by_id(list).filter(|t| t.table.filter.ballooned == Some(Ballooned::Sheet)).map(|t| t.sheet);
             if sheet_only.is_none_or(|sheet| self.view(b.view).is_some_and(|v| v.sheet == sheet)) {
                 by_list.entry(list).or_default().push(b);
@@ -131,13 +160,12 @@ impl Drawing {
     fn check_balloon(&self, b: &Balloon) -> Result<()> {
         require(self.view(b.view).is_some(), || format!("it is on view {}, which the drawing doesn't have", ids::encode(b.view)))?;
         if let Some(list) = b.parts_list {
-            let named = || format!("it names table {}, which isn't one of the drawing's parts lists", ids::encode(list));
-            require(self.tables.by_id(list).is_some_and(|t| matches!(t.kind, Kind::PartsList(_))), named)?;
+            let named = || format!("it names table {}, which isn't one of the drawing's parts lists or cut lists", ids::encode(list));
+            let kind = self.tables.by_id(list).map(|t| &t.kind);
+            require(matches!(kind, Some(Kind::PartsList(_) | Kind::CutList(_))), named)?;
+            require(!b.edge.path.is_empty() || matches!(kind, Some(Kind::CutList(_))), || OWN_BODY.into())?;
         }
         check_edge(&b.edge)?;
-        require(!b.edge.path.is_empty(), || {
-            "a balloon points at a part placed as a component of an assembly: an edge with no `path` is on the design's own body, so place the part as a component and give its occurrence in the edge's `path`".into()
-        })?;
         require(b.along.is_none_or(|t| (0.0..=1.0).contains(&t)), || "where its arrow ends along its edge is a part of it from 0 to 1".into())?;
         if let Some([tx, ty]) = b.tip {
             require(is_paper_coordinate(tx) && is_paper_coordinate(ty), || format!("its arrow tip is at most {MAX_SIDE_MM} mm on paper"))?;
@@ -173,8 +201,11 @@ pub fn balloons_by_row(balloons: &[&Balloon], listed: &Bom, tree: &Tree) -> Vec<
 pub enum RowRead {
     /// Its row's item in list `list`.
     Item { list: u64, item: String },
-    /// No list to go by: the lists it could name ([`Drawing::parts_list_for`]).
+    /// No list to go by: the lists it could name ([`Drawing::list_for`]).
     NoList(Vec<u64>),
+    /// Cut list `list` has no item for its body, which isn't a frame member the list lists; or `why` the
+    /// list can't be read.
+    Uncut { list: u64, why: Option<String> },
     /// List `list` has no row for it, and why. A list whose component is deleted, or too large to
     /// list, reads [`Unlisted::NotFound`].
     Unlisted { list: u64, why: Unlisted },
@@ -184,10 +215,10 @@ pub enum RowRead {
 }
 
 impl RowRead {
-    /// The parts list it reads, when it has one to go by.
+    /// The list it reads, when it has one to go by.
     pub fn list(&self) -> Option<u64> {
         match self {
-            RowRead::Item { list, .. } | RowRead::Unlisted { list, .. } | RowRead::Unread { list, .. } => Some(*list),
+            RowRead::Item { list, .. } | RowRead::Unlisted { list, .. } | RowRead::Unread { list, .. } | RowRead::Uncut { list, .. } => Some(*list),
             RowRead::NoList(_) => None,
         }
     }
@@ -234,17 +265,34 @@ impl Document {
 /// means.
 pub type Design<'a> = std::result::Result<(&'a Document, Arc<ModelState>), String>;
 
+/// The item each body of a cut list is, by the body's name; or why the list can't be read.
+pub type CutItems = std::result::Result<HashMap<String, String>, String>;
+
 /// Each of `balloons`' rows, in their order: one list made for each parts list they read, from the
 /// design its source means (`design`, asked once per source, one tree per source), with each row's
 /// members, then one lookup per level of each balloon's path. A list whose design can't be read
-/// reads [`RowRead::Unread`] for each of its balloons.
-pub fn balloon_rows<'a>(drawing: &Drawing, balloons: &[&Balloon], mut design: impl FnMut(u64) -> Design<'a>) -> Vec<RowRead> {
+/// reads [`RowRead::Unread`] for each of its balloons. A cut list's items are the engine's to work out:
+/// `cut` gives each body's item in one, by the body's name, asked once per list, or why it can't be read.
+pub fn balloon_rows<'a>(
+    drawing: &Drawing,
+    balloons: &[&Balloon],
+    mut design: impl FnMut(u64) -> Design<'a>,
+    mut cut: impl FnMut(&CutList) -> CutItems,
+) -> Vec<RowRead> {
+    let mut cuts: HashMap<u64, CutItems> = HashMap::new();
     let mut rows: Vec<RowRead> = Vec::with_capacity(balloons.len());
     // By source, then by list: the places in `balloons` of each list's balloons.
     let mut by_source: BTreeMap<u64, BTreeMap<u64, (PartsList, Vec<usize>)>> = BTreeMap::new();
     for (at, balloon) in balloons.iter().enumerate() {
-        match drawing.parts_list_for(balloon) {
-            Ok((list, parts_list)) => {
+        match drawing.list_for(balloon) {
+            Ok((list, List::Cut(cut_list))) => rows.push(match cuts.entry(list).or_insert_with(|| cut(&cut_list)) {
+                Ok(items) => match items.get(&balloon.edge.body) {
+                    Some(item) => RowRead::Item { list, item: item.clone() },
+                    None => RowRead::Uncut { list, why: None },
+                },
+                Err(why) => RowRead::Uncut { list, why: Some(why.clone()) },
+            }),
+            Ok((list, List::Parts(parts_list))) => {
                 let lists = by_source.entry(parts_list.of.source).or_default();
                 lists.entry(list).or_insert((parts_list, Vec::new())).1.push(at);
                 rows.push(RowRead::Unlisted { list, why: Unlisted::NotFound });

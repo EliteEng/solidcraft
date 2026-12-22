@@ -113,7 +113,7 @@ fn balloons_save_what_they_point_at_and_read_back_as_saved() {
 }
 
 /// What reading refuses, each rule by name, on both sides of every cap: the view a balloon is on,
-/// its edge's names, feature and path (a placed part's: 1 to 64 occurrences, none of them 0), its
+/// its edge's names, feature and path (up to 64 occurrences, none of them 0), its
 /// place on paper, its id, how many there are, and fields it doesn't know.
 #[test]
 fn the_balloons_rules_are_kept_on_reading() {
@@ -137,21 +137,14 @@ fn the_balloons_rules_are_kept_on_reading() {
     }
     let feature = rule(&placed, "a reference names the feature that made its body");
     assert_eq!(refused(&d, |v| balloon(v, &placed)["edge"]["origin_feature"] = json!(0)), feature);
-    // A placed part's path: 1 to 64 occurrences, none of them 0. A design's own body is no part.
+    // A placed part's path: up to 64 occurrences, none of them 0.
     let path = |p: Value| refused(&d, |v| balloon(v, &nested)["edge"]["path"] = p);
     let deep = rule(&nested, "an occurrence path is at most 64 occurrences, none of them 0");
-    let own = rule(
-        &nested,
-        "a balloon points at a part placed as a component of an assembly: an edge with no `path` is on the design's own body, so place the part as a component and give its occurrence in the edge's `path`",
-    );
     assert_eq!(
         [path(json!([3])), path(json!(vec![3; 64])), path(json!(vec![3; 65])), path(json!([3, 0])), path(json!([]))],
-        ["read".to_string(), "read".into(), deep.clone(), deep, own.clone()]
+        ["read".to_string(), "read".into(), deep.clone(), deep, "read".into()],
+        "no path: a body of the design itself, a cut list's to number"
     );
-    let no_path = refused(&d, |v| {
-        balloon(v, &nested)["edge"].as_object_mut().unwrap().remove("path");
-    });
-    assert_eq!(no_path, own, "no path");
     // Its place is on paper.
     let paper = rule(&placed, "its place is at most 5000 mm on paper");
     let at = |at: [f64; 2]| refused(&d, |v| balloon(v, &placed)["at"] = json!(at));
@@ -230,7 +223,7 @@ fn add_list(d: &mut Drawing, sheet: u64, id: u64) {
 fn a_balloon_reads_the_list_it_names_else_the_only_one() {
     let (mut d, [id, _]) = ballooned();
     let sheet = d.sheets[0].id;
-    let read = |d: &Drawing| d.parts_list_for(d.balloons.by_id(id).unwrap()).map(|(list, _)| list);
+    let read = |d: &Drawing| d.list_for(d.balloons.by_id(id).unwrap()).map(|(list, _)| list);
     assert_eq!(read(&d), Err(vec![]));
     let saved: Value = serde_json::from_str(&d.to_json().unwrap()).unwrap();
     assert_eq!(saved["balloons"][0].get("parts_list"), None);
@@ -320,10 +313,15 @@ fn a_list_whose_design_cant_be_read_numbers_none() {
     let doc = Document::default();
     let mut asked = Vec::new();
     let balloons: Vec<&Balloon> = [one, two, one].iter().map(|id| d.balloons.by_id(*id).unwrap()).collect();
-    let rows = balloon_rows(&d, &balloons, |source| {
-        asked.push(source);
-        if source == read { Ok((&doc, Arc::new(ModelState::default()))) } else { Err("it can't be read".into()) }
-    });
+    let rows = balloon_rows(
+        &d,
+        &balloons,
+        |source| {
+            asked.push(source);
+            if source == read { Ok((&doc, Arc::new(ModelState::default()))) } else { Err("it can't be read".into()) }
+        },
+        |_| panic!("no cut list to read"),
+    );
     assert_eq!(asked, [unread.min(read), unread.max(read)], "once per source, in id order");
     let unread_row = RowRead::Unread { list: lists[1], why: "it can't be read".into() };
     assert!(matches!(rows[0], RowRead::Unlisted { list, .. } if list == lists[0]), "read from its own design: {rows:?}");
@@ -346,4 +344,63 @@ fn a_balloons_link_is_to_a_parts_list() {
     let mut v: Value = serde_json::from_str(&Drawing { balloons: Default::default(), ..d.clone() }.to_json().unwrap()).unwrap();
     v["balloons"] = json!([{"id": "x", "view": "x", "edge": {}, "at": [0.0, 0.0], "parts_list": 7}]);
     assert!(Drawing::from_value(v).is_err(), "not an id");
+}
+
+/// A cut list on `d`'s sheet `sheet`, with id `id`.
+fn add_cut_list(d: &mut Drawing, sheet: u64, id: u64) {
+    let of = crate::drawing::SheetComponent { source: d.sources[0].id, component: 0 };
+    let kind = Kind::CutList(CutList { of, opposite_hand: false, mass: Default::default() });
+    d.tables.add([Arc::new(SheetTable { id, sheet, table: kind.default_table(), place: kind.default_place(), kind })]);
+}
+
+/// With a parts list and a cut list on one sheet, a balloon naming none reads the parts list on a
+/// placed part, as before cut lists, and the cut list on a body of the design. A placed part can name
+/// the cut list; a body of the design can't name the parts list. Each list is worked out once.
+#[test]
+fn a_balloon_reads_a_cut_list_on_the_designs_own_body_or_when_it_names_one() {
+    let (mut d, [placed, own]) = ballooned();
+    let sheet = d.sheets[0].id;
+    let set = |d: &mut Drawing, id: u64, change: &dyn Fn(&mut Balloon)| {
+        let at = d.balloons.index_of(id).unwrap();
+        change(Arc::make_mut(&mut d.balloons[at]));
+    };
+    set(&mut d, own, &|b| b.edge.path.clear());
+    d.validate().unwrap();
+    let read = |d: &Drawing, id: u64| d.list_for(d.balloons.by_id(id).unwrap()).map(|(list, _)| list);
+    let (parts, cut) = (1 << 41, 1 << 42);
+    add_list(&mut d, sheet, parts);
+    assert_eq!((read(&d, placed), read(&d, own)), (Ok(parts), Err(vec![])), "no cut list yet");
+    let hexagon = |d: &Drawing, id: u64| d.is_cut_balloon(d.balloons.by_id(id).unwrap());
+    assert!(hexagon(&d, own) && !hexagon(&d, placed));
+    add_cut_list(&mut d, sheet, cut);
+    assert_eq!((read(&d, placed), read(&d, own)), (Ok(parts), Ok(cut)));
+    assert!(!hexagon(&d, placed));
+
+    set(&mut d, placed, &|b| b.parts_list = Some(cut));
+    d.validate().unwrap();
+    assert_eq!(Drawing::from_json(&d.to_json().unwrap()).unwrap(), d);
+    assert!(hexagon(&d, placed), "it names the cut list");
+    let both: Vec<&Balloon> = [placed, own].iter().map(|id| d.balloons.by_id(*id).unwrap()).collect();
+    let mut asked = 0;
+    let bolt = |item: &str| Ok(HashMap::from([("Bolt".to_string(), item.to_string())]));
+    let rows = balloon_rows(
+        &d,
+        &both,
+        |_| panic!("no parts list is read"),
+        |_| {
+            asked += 1;
+            bolt("7")
+        },
+    );
+    assert_eq!((asked, rows.iter().map(RowRead::item).collect::<Vec<_>>()), (1, vec![Some("7"), Some("7")]));
+    let rows = balloon_rows(&d, &both, |_| panic!("no parts list is read"), |_| Ok(HashMap::new()));
+    assert_eq!(rows[0], RowRead::Uncut { list: cut, why: None });
+
+    set(&mut d, own, &|b| b.parts_list = Some(parts));
+    assert!(d.validate().unwrap_err().to_string().contains(OWN_BODY));
+    // The cut list deleted, its balloons stay and read what they can.
+    set(&mut d, own, &|b| b.parts_list = Some(cut));
+    d.remove_objects(&OnSheet { tables: vec![cut], ..Default::default() });
+    d.validate().unwrap();
+    assert_eq!((read(&d, placed), read(&d, own)), (Ok(parts), Err(vec![])));
 }

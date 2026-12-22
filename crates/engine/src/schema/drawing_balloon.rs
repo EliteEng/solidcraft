@@ -55,16 +55,22 @@ pub enum AtEdge {
 pub struct AddParams {
     pub view: ViewIdParam,
     /// The edge its arrow points at. `path` is a field of this object, not of the call: the ids of
-    /// the occurrences its body is placed through, from the top (at least one), which is the part
-    /// the balloon numbers. Example: `{"point": [40, 0, 0], "path": [3]}`. A design of one part,
-    /// with no component, has no occurrence to name: place the part as a component first.
+    /// the occurrences its body is placed through, from the top, which is the part the balloon
+    /// numbers. Example: `{"point": [40, 0, 0], "path": [3]}`. A frame member of the design itself
+    /// has none: leave `path` out, and a cut list numbers it.
     pub edge: EdgeParam,
     /// The balloon's centre on paper, in millimetres from the view's centre.
     pub at: [f64; 2],
-    /// The parts list it reads. Left out, its sheet's only one, else the drawing's only one.
+    /// The parts list or cut list it reads. Left out, its sheet's only parts list, else the drawing's
+    /// only one; for an edge with no `path`, the same of its cut lists.
     #[serde(default, deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "TableIdParam")]
     pub parts_list: Option<TableIdParam>,
+    /// Where its arrow ends on paper instead of on the edge, in millimetres from the view's centre: on
+    /// a tube's outline, say, where the body has no edge.
+    #[serde(default, deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "[f64; 2]")]
+    pub tip: Option<[f64; 2]>,
     /// Where its arrow ends on the edge: `middle` (the default) or `picked`, the edge's `point`.
     #[serde(default)]
     pub at_edge: AtEdge,
@@ -96,7 +102,7 @@ pub struct BalloonSet {
     #[serde(deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "[f64; 2]")]
     pub at: Option<[f64; 2]>,
-    /// The parts list it reads, or `null` to read its sheet's only one, else the drawing's.
+    /// The parts list or cut list it reads, or `null` to read its sheet's only one, else the drawing's.
     #[serde(deserialize_with = "super::present", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<TableIdParam>")]
     pub parts_list: Option<Option<TableIdParam>>,
@@ -167,10 +173,10 @@ pub struct BalloonResult {
     /// What its edge's name finds when ambiguous, or the leads when lost: never taken but by a repair.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub candidates: Vec<CandidateResult>,
-    /// The parts list it reads.
+    /// The parts list or cut list it reads.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parts_list: Option<String>,
-    /// With no parts list to go by, the ones it could name.
+    /// With no list to go by, the ones it could name.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
     /// Its row's item in that list ("1.2").

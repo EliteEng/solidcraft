@@ -64,6 +64,9 @@ pub struct State {
     dimension_edit: Option<panels::DimensionEdit>,
     balloon: Option<balloon::Draft>,
     balloon_edit: Option<balloon::Edit>,
+    /// The parts list or cut list chosen for the balloons placed next, kept from one use of the tool to
+    /// the next; none until one is chosen.
+    balloon_table: Option<u64>,
     /// The picture Insert Image places next (#19031).
     image: Option<insert_image::Draft>,
     /// The Center Line tool's overshoot and the holes it has picked (#19942).

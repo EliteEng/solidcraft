@@ -53,6 +53,7 @@ impl JsonSchema for SheetPaperScene {
                 ObjectKind::Balloon,
                 ObjectKind::PartsList,
                 ObjectKind::RevisionTable,
+                ObjectKind::CutList,
                 ObjectKind::Fill,
                 ObjectKind::Sketch,
                 ObjectKind::PlacedSymbol,

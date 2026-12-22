@@ -1,0 +1,58 @@
+{
+  "en": {
+    "ui.drawing_balloon.cut_list": "Cut list {number} · {sheet}",
+    "ui.drawing_balloon.table": "Table",
+    "ui.drawing_balloon_tool.choose_cut_list": "This edge is on the design's own body. Choose a cut list under Table to number it.",
+    "ui.drawing_balloon_tool.not_in_cut_list": "This body isn't in the cut list. Only the design's frame members are.",
+    "ui.drawing_balloon_tool.not_in_parts_list": "This part isn't in the parts list chosen. Choose another table or part."
+  },
+  "ar": {
+    "ui.drawing_balloon.cut_list": "قائمة القص {number} · {sheet}",
+    "ui.drawing_balloon.table": "الجدول",
+    "ui.drawing_balloon_tool.choose_cut_list": "هذه الحافة على جسم التصميم نفسه. اختر قائمة قص ضمن الجدول لترقيمها.",
+    "ui.drawing_balloon_tool.not_in_cut_list": "هذا الجسم ليس في قائمة القص. لا تضم القائمة إلا أعضاء الإطار في التصميم.",
+    "ui.drawing_balloon_tool.not_in_parts_list": "هذا الجزء ليس في قائمة الأجزاء المختارة. اختر جدولًا أو جزءًا آخر."
+  },
+  "de": {
+    "ui.drawing_balloon.cut_list": "Zuschnittliste {number} · {sheet}",
+    "ui.drawing_balloon.table": "Tabelle",
+    "ui.drawing_balloon_tool.choose_cut_list": "Diese Kante liegt auf dem eigenen Körper der Konstruktion. Wählen Sie unter Tabelle eine Zuschnittliste, um sie zu nummerieren.",
+    "ui.drawing_balloon_tool.not_in_cut_list": "Dieser Körper steht nicht in der Zuschnittliste. Sie enthält nur die Rahmenprofile der Konstruktion.",
+    "ui.drawing_balloon_tool.not_in_parts_list": "Dieses Bauteil steht nicht in der gewählten Stückliste. Wählen Sie eine andere Tabelle oder ein anderes Bauteil."
+  },
+  "he": {
+    "ui.drawing_balloon.cut_list": "רשימת חיתוך {number} · {sheet}",
+    "ui.drawing_balloon.table": "טבלה",
+    "ui.drawing_balloon_tool.choose_cut_list": "הקצה הזה נמצא על הגוף של התכנון עצמו. בחרו רשימת חיתוך תחת טבלה כדי למספר אותו.",
+    "ui.drawing_balloon_tool.not_in_cut_list": "הגוף הזה אינו ברשימת החיתוך. היא כוללת רק את איברי המסגרת של התכנון.",
+    "ui.drawing_balloon_tool.not_in_parts_list": "החלק הזה אינו ברשימת החלקים שנבחרה. בחרו טבלה אחרת או חלק אחר."
+  },
+  "ja": {
+    "ui.drawing_balloon.cut_list": "カットリスト {number} · {sheet}",
+    "ui.drawing_balloon.table": "表",
+    "ui.drawing_balloon_tool.choose_cut_list": "このエッジは設計自体のボディ上にあります。番号を付けるには、表でカットリストを選択してください。",
+    "ui.drawing_balloon_tool.not_in_cut_list": "このボディはカットリストにありません。リストには設計のフレーム部材だけが含まれます。",
+    "ui.drawing_balloon_tool.not_in_parts_list": "この部品は選択した部品表にありません。別の表または部品を選択してください。"
+  },
+  "ko": {
+    "ui.drawing_balloon.cut_list": "절단 목록 {number} · {sheet}",
+    "ui.drawing_balloon.table": "표",
+    "ui.drawing_balloon_tool.choose_cut_list": "이 모서리는 설계 자체의 바디에 있습니다. 번호를 매기려면 표에서 절단 목록을 선택하세요.",
+    "ui.drawing_balloon_tool.not_in_cut_list": "이 바디는 절단 목록에 없습니다. 목록에는 설계의 프레임 부재만 포함됩니다.",
+    "ui.drawing_balloon_tool.not_in_parts_list": "이 부품은 선택한 부품 목록에 없습니다. 다른 표나 부품을 선택하세요."
+  },
+  "vi": {
+    "ui.drawing_balloon.cut_list": "Danh sách cắt {number} · {sheet}",
+    "ui.drawing_balloon.table": "Bảng",
+    "ui.drawing_balloon_tool.choose_cut_list": "Cạnh này nằm trên thân của chính thiết kế. Chọn một danh sách cắt trong mục Bảng để đánh số.",
+    "ui.drawing_balloon_tool.not_in_cut_list": "Thân này không có trong danh sách cắt. Danh sách chỉ gồm các thanh khung của thiết kế.",
+    "ui.drawing_balloon_tool.not_in_parts_list": "Chi tiết này không có trong danh sách chi tiết đã chọn. Hãy chọn bảng hoặc chi tiết khác."
+  },
+  "zh": {
+    "ui.drawing_balloon.cut_list": "下料清单 {number} · {sheet}",
+    "ui.drawing_balloon.table": "表格",
+    "ui.drawing_balloon_tool.choose_cut_list": "此边位于设计自身的实体上。请在“表格”中选择下料清单为其编号。",
+    "ui.drawing_balloon_tool.not_in_cut_list": "此实体不在下料清单中。清单只包含设计的框架构件。",
+    "ui.drawing_balloon_tool.not_in_parts_list": "此零件不在所选的零件明细表中。请选择其他表格或零件。"
+  }
+}

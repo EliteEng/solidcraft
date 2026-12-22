@@ -351,6 +351,31 @@ pub fn dimension_lines(
     Some(lines)
 }
 
+/// The corners of a regular hexagon round `centre` with flat sides above and below, `half_width` from
+/// its centre to each side, anticlockwise from the one on +X: a cut list balloon's outline.
+#[must_use]
+pub fn hexagon(centre: Vec2, half_width: f64) -> [Vec2; 6] {
+    let half_side = half_width / 3f64.sqrt();
+    let (x, y) = (half_side, half_width);
+    [
+        Vec2::new(2.0 * x, 0.0),
+        Vec2::new(x, y),
+        Vec2::new(-x, y),
+        Vec2::new(-2.0 * x, 0.0),
+        Vec2::new(-x, -y),
+        Vec2::new(x, -y),
+    ]
+    .map(|corner| centre + corner)
+}
+
+/// How far from its centre the outline of a [`hexagon`] `half_width` wide is along unit direction
+/// `dir`: `half_width` square to a side, to 2/√3 of it at a corner.
+#[must_use]
+pub fn hexagon_reach(dir: Vec2, half_width: f64) -> f64 {
+    let (x, y) = (dir.x.abs(), dir.y.abs());
+    half_width / y.max(3f64.sqrt() * 0.5 * x + 0.5 * y)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -518,5 +543,35 @@ mod tests {
                 vec![Vec2::new(0.0, -2.0), Vec2::new(0.0, 2.0)]
             ]
         );
+    }
+
+    /// Each side of the hexagon is `half_width` from its centre and as long as the others, and its
+    /// outline is reached at `half_width` square to a side and at the corner toward a corner.
+    #[test]
+    fn a_hexagons_sides_are_its_half_width_from_its_centre() {
+        let (centre, w) = (Vec2::new(3.0, -2.0), 5.0);
+        let corners = hexagon(centre, w);
+        let side = 2.0 * w / 3f64.sqrt();
+        for i in 0..6 {
+            let (a, b) = (corners[i], corners[(i + 1) % 6]);
+            let middle = (a + b) * 0.5 - centre;
+            let len = (middle.x * middle.x + middle.y * middle.y).sqrt();
+            assert!((len - w).abs() < 1e-12, "side {i}: {len}");
+            let d = b - a;
+            assert!(
+                ((d.x * d.x + d.y * d.y).sqrt() - side).abs() < 1e-12,
+                "side {i}"
+            );
+            assert!(
+                (hexagon_reach(middle * (1.0 / len), w) - w).abs() < 1e-12,
+                "side {i}"
+            );
+            let out = a - centre;
+            assert!(
+                (hexagon_reach(out * (1.0 / side), w) - side).abs() < 1e-12,
+                "corner {i}"
+            );
+        }
+        assert!(corners[1].y == corners[2].y, "a flat side above");
     }
 }

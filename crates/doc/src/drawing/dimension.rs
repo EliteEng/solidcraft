@@ -982,6 +982,16 @@ impl Document {
         }
     }
 
+    /// An edge that bounds the face `pick` names and has a name of its own, by its index among its
+    /// body's edges: what a balloon picked on a curved face's outline is saved by, since a view draws an
+    /// outline where the body has no edge. None when none has a name.
+    pub fn face_named_edge(&self, model: &Model, pick: &EdgePick, path: &[u64]) -> Option<usize> {
+        let mut picker = Picker::new(self, model, path);
+        let (body, face) = picker.face(pick).ok()?;
+        let edges = solidcraft_kernel::face_edge_indices(&picker.state.bodies.get(body)?.body, face);
+        edges.into_iter().find(|&edge| picker.names(body, &[edge]).is_ok())
+    }
+
     /// The surface the named `face` lies on, found on `model` as a dimension finds it and read
     /// exactly off the body's face (never its mesh): a cylinder, a cone or a sphere, which a
     /// dimension measures off its outline, or another surface (a torus, a spline, a flat face).

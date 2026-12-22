@@ -2751,6 +2751,74 @@ fn balloon_tool_refuses_an_edge_of_the_designs_own_body_at_the_first_click() {
     assert!(crate::drawing_workspace::placing_balloon(&h.app), "the tool stays in hand");
 }
 
+/// With a parts list and a cut list on the sheet, the Balloon tool's Table chooses which one the
+/// balloons read, and keeps it from one balloon to the next. The plate's edge is numbered from the
+/// parts list and refused with the cut list chosen; a frame member's the other way round. Changing the
+/// table drops the edge picked. A placed balloon on a frame member offers only the cut list.
+#[test]
+fn balloon_tool_places_balloons_for_the_table_chosen() {
+    let (mut h, part) = ballooned_plate();
+    // A 200 mm tube above the plate, in the design itself, its top at z = 110.
+    h.app.run("sketch.create", json!({"plane": "XZ", "name": "Rail"})).unwrap();
+    h.app.run("sketch.line", json!({"points": [[-50, -100], [150, -100]]})).unwrap();
+    h.app.run("sketch.finish", json!({})).unwrap();
+    h.app.run("frame.member", json!({"sketch": "Rail", "profile": {"kind": "rect_tube", "width": 20, "height": 20, "wall": 2}})).unwrap();
+    h.app.run("drawing.cut_list", json!({"sheet": "Sheet 1"})).unwrap();
+    settle(&mut h);
+    let drawing = h.app.session.drawing("drawing.inspect").unwrap().clone();
+    use solidcraft_engine::doc::drawing::table::Kind;
+    let table = |cut: bool| drawing.tables.iter().find(|t| matches!(t.kind, Kind::CutList(_)) == cut).unwrap().id;
+    let (parts, cut) = (table(false), table(true));
+    // Where the plate's bottom edge and the tube's top one are drawn: the view centres on both.
+    let view = drawing.views[0].id;
+    let on_paper = |h: &mut Harness, x: f64, z: f64| {
+        let read = h.app.session.drawing("drawing.inspect").unwrap().view_centre(view).unwrap();
+        // What it shows runs x -50 to 150 and z 0 to 110.
+        ((read.x + (x - 50.0) / 2.0) as f32, (read.y + (z - 55.0) / 2.0) as f32)
+    };
+    let balloons = |h: &Harness| {
+        h.app.session.drawing("drawing.inspect").unwrap().balloons.iter().map(|b| (b.edge.path.clone(), b.parts_list)).collect::<Vec<_>>()
+    };
+    let said = |h: &Harness| h.app.status.clone().map(|(text, _, _)| text).unwrap_or_default();
+    let choose = |h: &mut Harness, label: &str| {
+        h.step(&json!({"click": {"handle": "drawing:balloon:table"}})).unwrap();
+        h.frames(2);
+        h.step(&json!({"widget": label})).unwrap();
+        h.frames(3);
+    };
+    let (plate, rail) = (on_paper(&mut h, 25.0, 0.0), on_paper(&mut h, 25.0, 110.0));
+
+    assert!(crate::drawing_workspace::start(&mut h.app, "drawing.balloon"));
+    h.frames(4);
+    click_paper(&mut h, rail.0, rail.1);
+    assert!(!crate::drawing_workspace::balloon::has_pick(&h.app));
+    assert_eq!(said(&h), "This edge is on the design's own body. Choose a cut list under Table to number it.", "a parts list is chosen first");
+    click_paper(&mut h, plate.0, plate.1);
+    assert!(crate::drawing_workspace::balloon::has_pick(&h.app), "{}", said(&h));
+    choose(&mut h, "Cut list 1 · Sheet 1");
+    assert!(!crate::drawing_workspace::balloon::has_pick(&h.app), "another table drops the edge picked");
+    click_paper(&mut h, plate.0, plate.1);
+    assert!(!crate::drawing_workspace::balloon::has_pick(&h.app));
+    assert_eq!(said(&h), "This body isn't in the cut list. Only the design's frame members are.");
+    for x in [60.0, 90.0] {
+        click_paper(&mut h, rail.0, rail.1);
+        assert!(crate::drawing_workspace::balloon::has_pick(&h.app), "{}", said(&h));
+        click_paper(&mut h, x, 60.0);
+    }
+    assert_eq!(balloons(&h), [(vec![], Some(cut)), (vec![], Some(cut))], "the table stays chosen for the next balloon");
+    choose(&mut h, "Parts list 1 · Sheet 1");
+    click_paper(&mut h, plate.0, plate.1);
+    click_paper(&mut h, 60.0, 100.0);
+    assert!(balloons(&h).contains(&(vec![part], Some(parts))), "{:?}", balloons(&h));
+    let first = h.app.session.drawing("drawing.inspect").unwrap().balloons.iter().find(|b| b.parts_list == Some(cut)).unwrap().id;
+    let read = h.app.run("drawing.balloon.inspect", json!({"balloon": solidcraft_engine::doc::ids::encode(first)})).unwrap();
+    assert_eq!((&read["row_status"], &read["item"]), (&json!("ok"), &json!("1")), "{read}");
+    // The tube's long line is its rounded corner's outline, so the arrow ends where it was clicked.
+    let centre = h.app.session.drawing("drawing.inspect").unwrap().view_centre(view).unwrap();
+    let [x, y] = serde_json::from_value::<[f64; 2]>(read["record"]["tip"].clone()).unwrap();
+    assert!((x + centre.x - f64::from(rail.0)).abs() < 0.6 && (y + centre.y - f64::from(rail.1)).abs() < 1e-6, "{read}");
+}
+
 /// The Center Mark tool marks the centre of the circle or arc clicked (#25430): one mark in one undo
 /// step, on that edge of that view, with the automatic marks' overshoot, and the tool stays in hand
 /// for the next. A click on a straight edge adds nothing and says why. Its panel ends with Finish

@@ -5,17 +5,18 @@
 //! part the balloon numbers, and a repair keeps it. Adding, editing and repairing are one undo step
 //! of the drawing each, and none of the commands evaluates the model.
 //!
-//! The number it shows is its row's item in the parts list it reads
-//! ([`solidcraft_doc::drawing::Drawing::parts_list_for`]), worked out on each read and never saved,
+//! The number it shows is its row's item in the parts list or cut list it reads
+//! ([`solidcraft_doc::drawing::Drawing::list_for`]), worked out on each read and never saved,
 //! by the one rule the sheet draws it with ([`balloon_rows`]).
 
 use std::sync::Arc;
 
 use serde_json::Value;
 use solidcraft_doc::bom::Unlisted;
-use solidcraft_doc::drawing::OnSheet;
-use solidcraft_doc::drawing::balloon::{Balloon, RowRead, balloon_rows};
+use solidcraft_doc::drawing::balloon::{Balloon, OWN_BODY, RowRead, balloon_rows};
 use solidcraft_doc::drawing::dimension::{EdgePick, ModelEdge, Reference};
+use solidcraft_doc::drawing::table::CutList;
+use solidcraft_doc::drawing::{Drawing, OnSheet};
 use solidcraft_doc::ids;
 
 use super::CommandSpec;
@@ -49,9 +50,9 @@ pub static COMMANDS: &[CommandSpec] = &[
         .params(
             "view: a saved view's id; edge: the edge its arrow points at, a point on it [x, y, z] in the design's frame, {point} or \
              {body, index}, and `path` INSIDE it (not a top-level field), the occurrences its body is placed through, from the top (the part the \
-             balloon numbers; at least one; a design of one part has none, so place it as a component first), e.g. \
-             edge: {point: [40, 0, 0], path: [3]}; at: [x, y], the balloon's centre on paper in mm from the view's centre; parts_list?: the table it reads \
-             (default its sheet's only parts list, else the drawing's); at_edge?: middle (default: the arrow ends on the edge's middle) or \
+             balloon numbers; left out for a frame member of the design itself, which only a cut list numbers), e.g. \
+             edge: {point: [40, 0, 0], path: [3]}; at: [x, y], the balloon's centre on paper in mm from the view's centre; parts_list?: the parts list or cut list it reads \
+             (default its sheet's only parts list, else the drawing's; without `path`, the only cut list); a cut list's balloon is a hexagon; tip?: [x, y], where its arrow ends on paper instead, in mm from the view's centre; at_edge?: middle (default: the arrow ends on the edge's middle) or \
              picked (it ends at the edge's `point`, kept as a part of the edge's length) → what drawing.balloon.inspect \
              answers for it. Saved by the edge's name, never the point picked; one on a part its view doesn't draw (its hide or \n             source leaves it out) is refused. One undo step; no model is evaluated.",
         ),
@@ -96,7 +97,7 @@ pub static COMMANDS: &[CommandSpec] = &[
              failed or lost, why?, point?: where its arrow ends (its edge's middle, or where `at_edge: picked` picked it, in the design's frame), exact, candidates?: [{edge: \
              {body, index}}] what an ambiguous edge's name finds, or a lost one's leads ({face: {body, index}} too), parts_list?: the \
              list it reads, choices?: with none to go by, those it could name, item?: its row's item (\"1.2\"), \
-             row_status: ok, no_list, reference, no_row, not_found or unread (its list's design can't be read), warnings?: such as its view edited since to leave its part out}. A lost row never removes it. Read-only; no model is \
+             row_status: ok, no_list, reference, no_row, not_found or unread (its list can't be read), warnings?: such as its view edited since to leave its part out}. A lost row never removes it. Read-only; no model is \
              evaluated.",
         ),
 ];
@@ -110,7 +111,11 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     check_drawn(s, &record, view, [Reference::Edge(&edge)], ADD)?;
     let id = record.allocate_id(&mut s.ids).map_err(|e| bad(ADD, e.to_string()))?;
     let along = leader_along(s, &edge, &request.edge.pick, request.at_edge, ADD)?;
-    let balloon = Balloon { id, view, edge, at: request.at, parts_list: request.parts_list.map(|list| list.0), along, tip: None };
+    let balloon = Balloon { id, view, edge, at: request.at, parts_list: request.parts_list.map(|list| list.0), along, tip: request.tip };
+    // Only a cut list numbers a body of the design itself: with none on the drawing, say what to do.
+    if balloon.edge.path.is_empty() && record.list_for(&balloon).is_err_and(|choices| choices.is_empty()) {
+        return Err(bad(ADD, OWN_BODY));
+    }
     s.edit_drawing(ADD, |d| {
         d.balloons.add([Arc::new(balloon)]);
         Ok(())
@@ -194,6 +199,27 @@ fn inspect(s: &mut Session, p: &Value) -> Result<Value> {
     answer(s, INSPECT, request.balloon.0)
 }
 
+/// What `balloon` of `d` reads of its list now.
+fn row_of(s: &Session, d: &Drawing, balloon: &Balloon) -> RowRead {
+    let cut = |list: &CutList| crate::drawing_table_paper::cut_items(s, d, list);
+    balloon_rows(d, &[balloon], |source| s.source_design(d, source), cut).pop().unwrap_or(RowRead::NoList(Vec::new()))
+}
+
+/// An edge of body `body`'s face `face`, placed through `path`, by its index: what a balloon picked on
+/// that face's outline names ([`solidcraft_doc::Document::face_named_edge`]).
+pub fn outline_edge(s: &Session, body: &str, face: usize, path: &[u64]) -> Option<usize> {
+    s.doc.face_named_edge(&s.model, &EdgePick::Index { body: body.to_string(), index: face }, path)
+}
+
+/// Whether table `table` of the open drawing numbers the part body `body` is, placed through `path`:
+/// what a balloon on it in view `view` would read. The Balloon tool asks before it takes a click.
+pub fn table_numbers(s: &Session, table: u64, view: u64, body: &str, path: &[u64]) -> bool {
+    let Ok(d) = s.drawing(ADD) else { return false };
+    let edge = ModelEdge { body: body.to_string(), origin_feature: 0, name: String::new(), path: path.to_vec() };
+    let balloon = Balloon { id: 0, view, edge, at: [0.0; 2], parts_list: Some(table), along: None, tip: None };
+    row_of(s, d, &balloon).item().is_some()
+}
+
 /// Balloon `id` of the open drawing as the model has it now.
 fn answer(s: &Session, cmd: &str, id: u64) -> Result<Value> {
     let d = s.drawing(cmd)?;
@@ -203,9 +229,9 @@ fn answer(s: &Session, cmd: &str, id: u64) -> Result<Value> {
         .map_err(|e| bad(cmd, e.to_string()))?;
     let r = resolved.into_iter().next().ok_or_else(|| bad(cmd, format!("balloon {} wasn't read", ids::encode(id))))?;
     let (status, why, candidates) = status_words(r.status);
-    let row = balloon_rows(d, &[balloon], |source| s.source_design(d, source)).pop().unwrap_or(RowRead::NoList(Vec::new()));
+    let row = row_of(s, d, balloon);
     // Why it has no number, in the sheet's words, when no edit to the balloon gives it one.
-    let lasting = matches!(row, RowRead::Unlisted { why: Unlisted::Reference, .. } | RowRead::Unread { .. });
+    let lasting = matches!(row, RowRead::Unlisted { why: Unlisted::Reference, .. } | RowRead::Unread { .. } | RowRead::Uncut { .. });
     let mut warnings: Vec<String> = if lasting { crate::drawing_scene::row_why(&row).into_iter().collect() } else { Vec::new() };
     warnings.extend(drawn_warning(s, d, balloon.view, [Reference::Edge(&balloon.edge)]));
     let reply = BalloonResult {
@@ -240,7 +266,8 @@ pub(crate) fn row_word(row: &RowRead) -> &'static str {
         RowRead::Unlisted { why: Unlisted::NotFound, .. } => "not_found",
         RowRead::Unlisted { why: Unlisted::Reference, .. } => "reference",
         RowRead::Unlisted { why: Unlisted::NoRow, .. } => "no_row",
-        RowRead::Unread { .. } => "unread",
+        RowRead::Uncut { why: None, .. } => "no_row",
+        RowRead::Uncut { why: Some(_), .. } | RowRead::Unread { .. } => "unread",
     }
 }
 

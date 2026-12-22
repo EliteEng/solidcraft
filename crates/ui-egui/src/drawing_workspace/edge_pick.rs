@@ -2,7 +2,8 @@
 //! Center Mark, Center Line): what is under the pointer ([`pick`]), shaded before the click and looked up once
 //! for each place the pointer rests ([`hovered`]), and how the drawing commands name it
 //! ([`Picked::edge`]). One tool is in hand at a time, so they share the one hover.
-use cad_values::{Seg2, Vec2};
+use cad_geom::polyline::{polyline_fraction_at, polyline_point_at};
+use cad_values::{Seg2, Vec2, Vec3};
 use serde_json::{Value, json};
 use solidcraft_engine::cmd::DrawingOutline;
 use solidcraft_engine::{
@@ -129,6 +130,17 @@ pub(crate) fn shape_of(path: &[Seg2]) -> Shape {
 }
 
 impl Picked {
+    /// For an outline, an edge of the body its face is on, as the drawing commands name it, and the
+    /// point of its stroke nearest `point`: a balloon on it is saved by the one and points at the other.
+    pub(super) fn outline_place(&self, app: &SolveApp, point: Vec2) -> Option<(Value, Vec2)> {
+        let Of::Outline(face) = self.of else { return None };
+        let index = solidcraft_engine::cmd::balloon_outline_edge(&app.session, &self.body, face, &self.path)?;
+        let flat = |p: Vec2| Vec3::new(p.x, p.y, 0.0);
+        let line: Vec<Vec3> = self.stroke.iter().flat_map(|seg| (0..=24).map(|i| flat(seg.point_at(f64::from(i) / 24.0)))).collect();
+        let near = polyline_point_at(&line, polyline_fraction_at(&line, flat(point))?)?;
+        Some((json!({"body": self.body, "index": index, "path": self.path}), Vec2::new(near.x, near.y)))
+    }
+
     fn index(&self) -> usize {
         match self.of {
             Of::Edge(index) | Of::Outline(index) => index,

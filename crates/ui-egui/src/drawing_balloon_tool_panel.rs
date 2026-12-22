@@ -13,10 +13,18 @@ use crate::ui_kit::Action;
 const CARD: &str = "drawing:balloon";
 const COMMAND: &str = "drawing.balloon";
 
-/// The tool's card while it is in hand: the edge picked (`picked`: its part's name, none before the
+/// The tool's card while it is in hand: the table its balloons read (`table` into `tables`; no field with
+/// none to choose), the edge picked (`picked`: its part's name, none before the
 /// first click) in the shared selector, and what the next click does (`step`, a message id). Finish
 /// puts the tool away. Whether the selector's clear was pressed, with the card's answer.
-pub(crate) fn placing(app: &mut SolveApp, ctx: &egui::Context, picked: Option<&str>, step: &'static str) -> (bool, Option<Action>) {
+pub(crate) fn placing(
+    app: &mut SolveApp,
+    ctx: &egui::Context,
+    table: &mut usize,
+    tables: &[&str],
+    picked: Option<&str>,
+    step: &'static str,
+) -> (bool, Option<Action>) {
     let (mut pick, mut clear) = (false, false);
     let title = tr!("ui.drawing_panel.balloon");
     let answer = drawing_tool_panel::placing(app, ctx, CARD, COMMAND, title, None, |_, body| {
@@ -31,13 +39,18 @@ pub(crate) fn placing(app: &mut SolveApp, ctx: &egui::Context, picked: Option<&s
             pick: &mut pick,
             clear: &mut clear,
         };
-        body.fields(vec![Field::control("drawing:balloon:edge", edge), Field::hint(step, solidcraft_ui_text::tr_by_id(step))]);
+        let mut fields = Vec::new();
+        if !tables.is_empty() {
+            fields.push(Field::choice("drawing:balloon:table", tr!("ui.drawing_balloon.table"), table, tables).target("drawing:balloon:table"));
+        }
+        fields.extend([Field::control("drawing:balloon:edge", edge), Field::hint(step, solidcraft_ui_text::tr_by_id(step))]);
+        body.fields(fields);
     });
     (clear, answer)
 }
 
-/// A placed balloon's card: its number as its parts list gives it (`number`, none when it reads
-/// none) and the parts list it reads (`row` into `lists`: 0 is Auto), with Cancel, Apply and OK.
+/// A placed balloon's card: its number as its table gives it (`number`, none when it reads
+/// none) and the parts list or cut list it reads (`row` into `lists`: 0 is Auto), with Cancel, Apply and OK.
 pub(crate) fn editing(app: &mut SolveApp, ctx: &egui::Context, number: Option<&str>, row: &mut usize, lists: &[&str]) -> Option<Action> {
     let actions = ToolActions { secondary: Some(SecondaryAction::ApplyAndContinue("Apply")), ..ToolActions::confirm(true) };
     let card = Card { key: CARD, command: COMMAND, title: tr!("ui.drawing_panel.balloon"), actions };
@@ -45,7 +58,7 @@ pub(crate) fn editing(app: &mut SolveApp, ctx: &egui::Context, number: Option<&s
         let number = number.unwrap_or(tr!("ui.drawing_panel.none"));
         body.fields(vec![
             Field::value("drawing:balloon:number", tr!("ui.drawing_panel.number"), number),
-            Field::choice("drawing:balloon:parts_list", tr!("ui.drawing_browser_parts_list"), row, lists).target("drawing:balloon:parts_list"),
+            Field::choice("drawing:balloon:parts_list", tr!("ui.drawing_balloon.table"), row, lists).target("drawing:balloon:parts_list"),
         ]);
     })
 }

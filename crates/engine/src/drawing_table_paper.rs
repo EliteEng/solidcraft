@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, HashMap};
 use cad_values::Vec2;
 use solidcraft_doc::bom::{self, Tree};
 use solidcraft_doc::display_units::length_number;
-use solidcraft_doc::drawing::balloon::balloons_by_row;
+use solidcraft_doc::drawing::balloon::{CutItems, balloons_by_row};
 use solidcraft_doc::drawing::table::{Corner, CutList, Kind, Place, SheetTable};
 use solidcraft_doc::drawing::{Drawing, Sheet};
 use solidcraft_geom::Aabb2;
@@ -210,7 +210,23 @@ fn corner_of(place: Place, heading: Heading, size: Vec2, space: Aabb2) -> Vec2 {
 pub(crate) fn rows_of(s: &Session, d: &Drawing, record: &SheetTable) -> std::result::Result<Vec<Row>, String> {
     let list = match &record.kind {
         Kind::Revision => return Ok(d.revisions.table_rows(d.revisions.per_sheet.then_some(record.sheet))),
-        Kind::CutList(list) => return cut_list_rows(s, d, list),
+        Kind::CutList(list) => {
+            let mut rows = cut_list_rows(s, d, list)?;
+            let reading = d.balloons_by_list();
+            // A filter can show only what is ballooned, as a parts list's does.
+            if let Some(balloons) = reading.get(&record.id) {
+                let items = cut_items(s, d, list)?;
+                let mut counts: HashMap<&str, usize> = HashMap::new();
+                for item in balloons.iter().filter_map(|b| items.get(&b.edge.body)) {
+                    *counts.entry(item).or_default() += 1;
+                }
+                for row in &mut rows {
+                    let count = row.fields.get("item").and_then(|item| counts.get(item.as_str())).copied().unwrap_or(0);
+                    row.fields.insert(BALLOONED.to_string(), count.to_string());
+                }
+            }
+            return Ok(rows);
+        }
         Kind::PartsList(list) => list,
     };
     // The design it lists, asked as every reader of a source asks: a linked design is refused, never read as this one.
@@ -229,6 +245,14 @@ pub(crate) fn rows_of(s: &Session, d: &Drawing, record: &SheetTable) -> std::res
         row.fields.insert(BALLOONED.to_string(), count.to_string());
     }
     Ok(rows)
+}
+
+/// The item each member body of cut list `list` is, by the body's name, as the table numbers it; or why
+/// it can't be read.
+pub(crate) fn cut_items(s: &Session, d: &Drawing, list: &CutList) -> CutItems {
+    let on = s.drawn(d, list.of.source).map_err(|why| why.to_string())?;
+    let cut = crate::cmd::cut_list::build_cut_list(on, "drawing.balloon", None, list.opposite_hand, false).map_err(|e| e.to_string())?;
+    Ok(cut.items.into_iter().flat_map(|item| item.members.into_iter().map(move |body| (body, item.item.to_string()))).collect())
 }
 
 /// A cut list's rows: the frame members of the design it lists as `frame.cut_list` gives them, one

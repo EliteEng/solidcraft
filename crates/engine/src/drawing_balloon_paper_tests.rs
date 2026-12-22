@@ -22,7 +22,7 @@ fn balloon(at: [f64; 2]) -> Balloon {
 
 /// `balloon` showing `item`, in the built-in font, in English.
 fn drawn(balloon: &Balloon, item: Option<&str>, tip: Option<Vec2>) -> OnPaper {
-    balloon_group(balloon, item, tip, LINE_MM, &PaperFonts::new("", "en", true), TEXT_MM)
+    balloon_group(balloon, Outline::Circle, item, tip, LINE_MM, &PaperFonts::new("", "en", true), TEXT_MM)
 }
 
 fn arrow_mm() -> f64 {
@@ -133,4 +133,22 @@ fn hostile_places_and_arrows_never_panic() {
             }
         }
     }
+}
+
+/// A cut list's balloon is a hexagon as wide across its flats as a parts list's circle, its leader
+/// ending on its rim: toward the right it meets the corner, 2/√3 of the half width out; straight down, a flat.
+#[test]
+fn a_cut_lists_balloon_is_a_hexagon_with_its_leader_on_its_rim() {
+    let b = balloon([10.0, 20.0]);
+    let on = |tip: Vec2| balloon_group(&b, Outline::Hexagon, Some("3"), Some(tip), LINE_MM, &PaperFonts::new("", "en", true), TEXT_MM);
+    for (tip, reach) in [(Vec2::new(60.0, 20.0), 10.0 / 3f64.sqrt()), (Vec2::new(10.0, -30.0), 5.0)] {
+        let drawn = on(tip);
+        valid(&drawn);
+        let sides = drawn.group.items.iter().find_map(|i| if let Item::Stroke { path, closed: true, .. } = i { Some(path.len()) } else { None });
+        assert_eq!(sides, Some(6));
+        let rim = drawn.layout.lines[0].1[1];
+        assert!((rim.dist(Vec2::new(10.0, 20.0)) - reach).abs() < 1e-9, "{tip:?}: {rim:?}");
+    }
+    let near = on(Vec2::new(15.5, 20.0));
+    assert!(near.why.is_some() && near.layout.lines.is_empty(), "a tip inside its corner draws no leader");
 }
