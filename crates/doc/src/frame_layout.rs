@@ -489,9 +489,10 @@ pub struct Fit {
     pub against: Vec<usize>,
     /// The weld gap (mm) of the override of its point or crossing; none: the frame's.
     pub gap: Option<f64>,
-    /// A T-joint override's shape: `true` cut to the members' real shape (coped), `false` butted square on the
-    /// rectangle round their section; none: the frame's fit.
+    /// Whether it fits the real shape of the tubes it meets, as its corner's override says; none: the frame's Coped.
     pub coped: Option<bool>,
+    /// Butted square on the rectangle round the section of what it meets: a T-joint's Butt that is not coped.
+    pub square: bool,
 }
 
 /// A corner between two members in no group plane, chained and mitred unless an override says otherwise.
@@ -735,14 +736,14 @@ pub(crate) fn planned(
     let at = |k: usize| pos(parent(k));
     let key = |m: usize| (drawn.get(m).copied().unwrap_or(m), m);
     let (mut corners, mut fits, mut chained) = (Vec::new(), Vec::new(), Vec::new());
-    // End e fits against these pieces (not itself), in laying order, standing off by `gap`; against nothing it is left
-    // alone.
-    let fit = |e: &End, against: Vec<usize>, gap: Option<f64>, fits: &mut Vec<Fit>| {
+    // End e fits against these pieces (not itself), in laying order, standing off by `gap` and coped as `coped` says;
+    // against nothing it is left alone.
+    let fit = |e: &End, against: Vec<usize>, (gap, coped): (Option<f64>, Option<bool>), fits: &mut Vec<Fit>| {
         let mut against: Vec<usize> = against.into_iter().filter(|&k| k != e.1).collect();
         against.sort_by_key(|&k| at(k));
         against.dedup();
         if !against.is_empty() {
-            fits.push(Fit { member: e.1, at_start: e.2, against, gap, coped: None });
+            fits.push(Fit { member: e.1, at_start: e.2, against, gap, coped, square: false });
         }
     };
     for (n, mut here) in ends {
@@ -799,11 +800,13 @@ pub(crate) fn planned(
         let pair: Vec<usize> = group.iter().take(done).map(|e| e.1).filter(|_| o.is_some_and(|o| o.members.len() > 2)).collect();
         // The ends fitted here stand off by the gap of the override of this point, or of the crossing here.
         let gap = o.map(|o| o.gap).or_else(|| crossing_gaps.get(&n).copied());
+        // They are coped as that override says, where its type has a Coped (a butt, or Auto): on a mitre it has none.
+        let finish = (gap, o.filter(|o| o.corner.flips()).and_then(|o| o.coped));
         for e in group.iter().skip(done) {
             fit(
                 e,
                 group_whole.iter().copied().chain(pair.iter().copied()).chain(group.iter().filter(|o| o.0 < e.0).map(|o| o.1)).collect(),
-                gap,
+                finish,
                 &mut fits,
             );
         }
@@ -827,7 +830,7 @@ pub(crate) fn planned(
         }
         for (j, e) in rest.iter().enumerate().skip(done) {
             let earlier = rest.iter().take(j).map(|e| e.1);
-            fit(e, whole.iter().copied().chain(group.iter().map(|e| e.1)).chain(earlier).collect(), gap, &mut fits);
+            fit(e, whole.iter().copied().chain(group.iter().map(|e| e.1)).chain(earlier).collect(), finish, &mut fits);
         }
     }
     fits.sort_by_key(|f| (at(f.member), f.member));

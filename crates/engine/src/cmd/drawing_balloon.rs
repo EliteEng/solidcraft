@@ -54,7 +54,7 @@ pub static COMMANDS: &[CommandSpec] = &[
              edge: {point: [40, 0, 0], path: [3]}; at: [x, y], the balloon's centre on paper in mm from the view's centre; parts_list?: the parts list or cut list it reads \
              (default its sheet's only parts list, else the drawing's; without `path`, the only cut list); a cut list's balloon is a hexagon; tip?: [x, y], where its arrow ends on paper instead, in mm from the view's centre; at_edge?: middle (default: the arrow ends on the edge's middle) or \
              picked (it ends at the edge's `point`, kept as a part of the edge's length) → what drawing.balloon.inspect \
-             answers for it. Saved by the edge's name, never the point picked; one on a part its view doesn't draw (its hide or \n             source leaves it out) is refused. One undo step; no model is evaluated.",
+             answers for it. Saved by the edge's name, never the point picked; one on a part its view doesn't draw (its hide or source leaves it out) is refused. One undo step; no model is evaluated.",
         ),
     CommandSpec::new(DELETE, "Delete Balloon", crate::checked!("drawing.balloon.delete", delete)).begins_edit()
         .icon("delete")

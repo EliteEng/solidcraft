@@ -1,6 +1,6 @@
 //! A drawing's balloons on paper (#3874): one group for each balloon, a circle round its number
-//! at its place, with a leader from where its arrow ends now to the circle's rim, ending in a
-//! dimension's arrowhead. Its number is set in the drawing's lettering by the dimension's text rule
+//! at its place, with a leader from where its arrow ends now to the circle's rim, ending as its
+//! sheet's dimensions end. Its number is set in the drawing's lettering by the dimension's text rule
 //! ([`Text::set`]), at a dimension's cap height. The circle is [`RADIUS_MM`] in radius, or more when
 //! its number needs it, a gap clear of the number's corners. A cut list's balloon is a hexagon as wide
 //! across its flats as that circle, so it is told from a parts list's on the same sheet.
@@ -12,13 +12,13 @@
 use cad_geom::annotation::{hexagon, hexagon_reach};
 use cad_values::Seg2;
 use solidcraft_doc::drawing::balloon::Balloon;
-use solidcraft_geom::paper::annotate::Leader;
+use solidcraft_geom::paper::annotate::{EndStyle, Leader};
 use solidcraft_geom::paper::{Group, Item, ObjectKind};
 use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::record::{Loop2, Vec2};
 use solidcraft_sketch::{PaperFonts, TextStyle};
 
-use crate::drawing_dimension_paper::{ARROW, GAP_MM, Layout, LineRole, OnPaper, Text, placed};
+use crate::drawing_dimension_paper::{GAP_MM, Layout, LineRole, OnPaper, Text, placed, terminator};
 
 /// A balloon's radius, or more when its number needs it.
 const RADIUS_MM: f64 = 5.0;
@@ -60,6 +60,7 @@ pub fn balloon_group(
     item: Option<&str>,
     tip: Option<Vec2>,
     line_mm: f64,
+    style: EndStyle,
     lettering: &PaperFonts,
     cap_mm: f64,
 ) -> OnPaper {
@@ -71,7 +72,7 @@ pub fn balloon_group(
     let mut why = text.why;
     let mut layout = Layout::default();
     if let Some(tip) = tip {
-        match leader(tip, centre, outline, radius, line_mm) {
+        match leader(tip, centre, outline, radius, line_mm, style) {
             Some((leader_items, rim, dir)) => {
                 items.extend(leader_items);
                 layout.lines.push((LineRole::Leader, vec![tip, rim]));
@@ -87,14 +88,14 @@ pub fn balloon_group(
 
 /// The leader from `tip` to the rim of `outline`, `radius` round `centre`, along the line to the
 /// centre. None when `tip` is inside it or nearer its rim than an arrowhead.
-fn leader(tip: Vec2, centre: Vec2, outline: Outline, radius: f64, line_mm: f64) -> Option<(Vec<Item>, Vec2, Vec2)> {
+fn leader(tip: Vec2, centre: Vec2, outline: Outline, radius: f64, line_mm: f64, style: EndStyle) -> Option<(Vec<Item>, Vec2, Vec2)> {
     let dir = (tip - centre).normalized()?;
     let reach = outline.reach(dir, radius);
     if tip.dist(centre) <= reach {
         return None;
     }
     let rim = centre + dir * reach;
-    let items = Leader { points: vec![tip, rim], landing_mm: None, terminator: ARROW, width_mm: line_mm }.items().ok()?;
+    let items = Leader { points: vec![tip, rim], landing_mm: None, terminator: terminator(style, line_mm), width_mm: line_mm }.items().ok()?;
     Some((items, rim, dir))
 }
 

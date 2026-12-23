@@ -22,11 +22,11 @@ fn balloon(at: [f64; 2]) -> Balloon {
 
 /// `balloon` showing `item`, in the built-in font, in English.
 fn drawn(balloon: &Balloon, item: Option<&str>, tip: Option<Vec2>) -> OnPaper {
-    balloon_group(balloon, Outline::Circle, item, tip, LINE_MM, &PaperFonts::new("", "en", true), TEXT_MM)
+    balloon_group(balloon, Outline::Circle, item, tip, LINE_MM, EndStyle::default(), &PaperFonts::new("", "en", true), TEXT_MM)
 }
 
 fn arrow_mm() -> f64 {
-    let Terminator::Arrow { length_mm, .. } = ARROW else { panic!("a balloon's leader ends in an arrowhead") };
+    let Terminator::Arrow { length_mm, .. } = crate::drawing_dimension_paper::ARROW else { panic!("a balloon's leader ends in an arrowhead") };
     length_mm
 }
 

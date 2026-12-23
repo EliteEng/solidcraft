@@ -556,6 +556,31 @@ pub(crate) fn draw_tubes(app: &SolveApp, painter: &egui::Painter, proj: &crate::
     }
 }
 
+/// A profile kind's dimension names, in the order its rows (and `Member::dims`) hold them.
+fn dim_names(k: &frame::ProfileKind) -> impl Iterator<Item = &'static str> + '_ {
+    k.required.iter().chain(k.optional).copied()
+}
+
+/// On a Profile switch from kind `from` to `to`, a dimension both show (a width, a height, a
+/// wall) keeps what was typed for it, instead of the other kind's own value (owner, 2026-12-17).
+/// A dimension still at its kind's default, or left empty, is not carried.
+fn carry_typed_dims(kinds: &[frame::ProfileKind], dims: &mut [Vec<String>], from: usize, to: usize) {
+    let (Some(old), Some(new)) = (kinds.get(from), kinds.get(to)) else { return };
+    let defaults = Member::new().dims;
+    let typed: Vec<(&str, String)> = dim_names(old)
+        .zip(dims.get(from).into_iter().flatten())
+        .zip(defaults.get(from).into_iter().flatten())
+        .filter(|((_, v), default)| !v.trim().is_empty() && v != default)
+        .map(|((name, v), _)| (name, v.clone()))
+        .collect();
+    let Some(values) = dims.get_mut(to) else { return };
+    for (name, slot) in dim_names(new).zip(values.iter_mut()) {
+        if let Some((_, v)) = typed.iter().find(|(n, _)| *n == name) {
+            *slot = v.clone();
+        }
+    }
+}
+
 impl Member {
     /// A new Frame Member's window: the corner type, Fit ends and Coped Preferences › Tools › Frames
     /// gives new members (`frame_default_*`); an unknown corner name starts at None.
@@ -1344,7 +1369,7 @@ fn corner_rows(host: &mut impl ToolBody, d: &mut Dialog, lit: Option<usize>, cro
         let enabled = crossed || override_flips(override_type(*corner, frame));
         let mut shown_flip = *flip && enabled;
         // A butt (or Auto's) here coped on its own; unchosen, it follows the frame's Coped.
-        let can_cope = override_flips(override_type(*corner, frame)) && frame != NONE;
+        let can_cope = !crossed && override_flips(override_type(*corner, frame)) && frame != NONE;
         let coped_before = coped.unwrap_or(frame_coped);
         let mut shown_coped = coped_before;
         let mut remove = false;
@@ -1380,8 +1405,9 @@ fn corner_rows(host: &mut impl ToolBody, d: &mut Dialog, lit: Option<usize>, cro
         if enabled {
             *flip = shown_flip;
         }
-        if !crossed && shown_coped != coped_before {
-            *coped = Some(shown_coped);
+        // Ticked back to the frame's own Coped, the row follows the frame again.
+        if can_cope && shown_coped != coped_before {
+            *coped = (shown_coped != frame_coped).then_some(shown_coped);
         }
     }
     if let Some(pick) = drop
@@ -1539,9 +1565,10 @@ fn member_rows(app: &SolveApp, host: &mut impl ToolBody, m: &mut Member, inputs:
         if m.library.is_none() {
             let kinds = frame::profile_kinds();
             let labels: Vec<&str> = kinds.iter().map(|k| k.label).collect();
-            let before = m.kind;
+            let was = m.kind;
             render(host, [Field::choice("frame_profile", "Profile", &mut m.kind, &labels)]);
-            if m.kind != before {
+            if m.kind != was {
+                carry_typed_dims(&kinds, &mut m.dims, was, m.kind);
                 m.point = None;
             }
             if let (Some(k), Some(values)) = (kinds.get(m.kind), m.dims.get_mut(m.kind)) {
@@ -2360,8 +2387,9 @@ fn flat_commands(app: &SolveApp, m: &Member, inputs: &[SelInput], extra: &Map<St
             if let Some(gap) = o.map(|o| o.gap.trim()).filter(|g| !g.is_empty()) {
                 entry["gap"] = json!(gap);
             }
-            // Its own Coped, saved only where it differs from the frame's.
-            if let Some(c) = o.and_then(|o| o.coped).filter(|c| *c != m.coped) {
+            // Its own Coped, where it has one: an override's Coped that equals the frame's stays its own, so a
+            // later change to the frame's Coped leaves this corner as it is.
+            if let Some(c) = o.and_then(|o| o.coped) {
                 entry["coped"] = json!(c);
             }
             corners.push(entry);

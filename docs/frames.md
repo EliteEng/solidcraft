@@ -395,6 +395,7 @@ A corner sharper than 5 degrees inside is refused: "Corner at (x, y, z) is too s
 
 **Corner Overrides** (`corners`) give single corners their own type, member order, weld gap and
 Coped (`coped` on the entry; empty: the frame's), so one butt can be coped and the next left plain.
+Where three or more members end, the corner's Coped goes for the ones fitted against its first two as well.
 Each is saved by the ids of the members that meet there, in order (a line's id, or a pair's
 `pair1`, `pair2`…; a point where three or more end takes an override only under Auto), not by the
 point, so it survives a dimension change while the members still meet. The first member runs
@@ -689,7 +690,7 @@ are its UI) sets, changes or removes one override of a Frame Member in place, as
   corner, crossing or overlap of the frame ("a corner override is not at a corner of the frame"). A
   piece of a crossing (`L>X`) is refused, as in `frame.member`: name its line.
 - `kind`: `auto` (the default), `none`, `mitre` or `butt`. `flip` and `gap` as above. `coped`: a butt
-  here copes the butting tube (default: the frame's `coped`).
+  here copes the butting tube, and every further member fitted there (default: the frame's `coped`).
 - `remove: true` takes away the override of these members (in any order), and the corner goes back
   to the frame's own rules; `kind`, `flip`, `gap` or `coped` with it is refused. It also removes an override
   whose members no longer meet after a sketch edit.
@@ -1153,3 +1154,32 @@ Face indices in this example are illustrative: obtain the current exact picks fr
 The entire contact strip must fit on material on both finite faces. Oversize legs/thickness, holes crossing a contact strip, parallel faces and lost or replaced supports return an error. The supporting bodies stay separate and unchanged; the gusset is not a weld or a strength calculation. The first tool requires planar faces. Curved/coped supports and fastener patterns remain separate work.
 
 Edit Feature restores both exact picks and dimensions; preview, undo/redo and save/reopen use the same command. Frame-member supports also retain the producing sketch line, so another line cannot silently take over an attachment through a reused body name.
+
+## Joint plates
+
+`frame.joint_plate` lays a flat plate over the frame members meeting at a joint, such as the node
+of a truss where braces meet a chord. Pick a planar face of one member on the side the plate goes,
+and the 2 to 6 member bodies meeting there. The plate sits on the highest member face; its outline
+runs from member to member, each corner `reach` from the joint along its member. With
+`sides: both` a second plate goes under the lowest face. A member whose face stops 0.5 mm or more
+short of a plate gets a packer filling the gap; a thinner gap gets none and is reported. Hole
+lines along each member (`lines: one|two`) are cut through the plate and the packers, and
+`fit_holes` sets each member's reach to the shortest that fits that many holes. A member's holes
+stop `edge_distance` short of its own end, where the plate reaches past it. One feature can
+plate up to 64 joints; the bodies are named `Joint plate`, `Joint plate (2)`… with each joint's
+packers, `Joint plate packer N`, after its plates.
+
+```json
+{"command":"frame.joint_plate","params":{"joints":[{"face":{"body":"Chord","index":3,"face":[-400,0,50]},"members":[{"body":"Chord"},{"body":"Brace"},{"body":"Brace (2)"}]}],"reach":"260 mm","thickness":"10 mm","sides":"one","lines":"one","pitch":"60 mm"}}
+```
+
+The other settings are `edges` (`straight` or `arc`), `cutback` (corner cut-back), `setback`
+(edge set-back), `pattern` (`opposite` or `staggered` for two lines), `hole_diameter`,
+`edge_distance`, `gauge`, `end_clearance` and a member's own `reach`. `frame.joint_plate.check`
+`{feature}` reads a joint plate's layout without changing anything: the packers it adds, gaps too
+thin to pack, an arc refused or a cut-back limited, and members that can't fit their holes.
+
+The members must be rectangular or square hollow sections, square to the plate (not turned about
+their axes), parallel to it and meeting at one point within 0.5 mm. For now a joint plate makes
+no holes in the members, no welds and follows no rule set: hole sizes and distances are what you
+enter.

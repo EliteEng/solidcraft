@@ -112,27 +112,35 @@ impl Drawing {
             return Ok((named.id, of));
         }
         let own_body = b.edge.path.is_empty();
-        let lists: Vec<(u64, u64, List)> = self
-            .tables
-            .iter()
-            .filter_map(|t| list(t).map(|l| (t.id, t.sheet, l)))
-            .filter(|(_, _, l)| matches!(l, List::Cut(_)) == own_body)
-            .collect();
         let sheet = self.view(b.view).map(|v| v.sheet);
-        let mut on_sheet = lists.iter().filter(|(_, on, _)| Some(*on) == sheet);
-        if let (Some(only), None) = (on_sheet.next(), on_sheet.next()) {
-            return Ok((only.0, only.2));
+        if !own_body {
+            return self.only_parts_list(sheet).map(|(id, list)| (id, List::Parts(list)));
         }
-        match lists.as_slice() {
-            [only] => Ok((only.0, only.2)),
-            _ => Err(lists.iter().map(|(id, ..)| *id).collect()),
-        }
+        let cuts = self.tables.iter().filter_map(|t| match t.kind {
+            Kind::CutList(list) => Some((t.id, t.sheet, List::Cut(list))),
+            Kind::PartsList(_) | Kind::Revision => None,
+        });
+        only_list(cuts.collect(), sheet)
+    }
+
+    /// The parts list to go by when none is named, by its id: `sheet`'s only one, else the drawing's
+    /// only one. With neither, the lists there are, by id. A balloon and a renumber both use it.
+    pub fn only_parts_list(&self, sheet: Option<u64>) -> std::result::Result<(u64, PartsList), Vec<u64>> {
+        only_list(self.parts_lists().collect(), sheet)
     }
 
     /// Whether balloon `b` is a cut list's, which is drawn as a hexagon: it reads one, or it is on a
     /// body of the design, which only a cut list numbers.
     pub fn is_cut_balloon(&self, b: &Balloon) -> bool {
         b.edge.path.is_empty() || matches!(self.list_for(b), Ok((_, List::Cut(_))))
+    }
+
+    /// Each parts list of the drawing: its id, its sheet and what it lists.
+    fn parts_lists(&self) -> impl Iterator<Item = (u64, u64, PartsList)> + '_ {
+        self.tables.iter().filter_map(|t| match t.kind {
+            Kind::PartsList(list) => Some((t.id, t.sheet, list)),
+            Kind::CutList(_) | Kind::Revision => None,
+        })
     }
 
     /// The balloons each parts list or cut list counts ([`Self::list_for`]), by the list's id: each balloon's
@@ -172,6 +180,19 @@ impl Drawing {
         }
         let [x, y] = b.at;
         require(is_paper_coordinate(x) && is_paper_coordinate(y), || format!("its place is at most {MAX_SIDE_MM} mm on paper"))
+    }
+}
+
+/// The only one of `lists` (each its id, its sheet and what it lists) on `sheet`, else the only one there
+/// is, by its id. With neither, their ids.
+fn only_list<L: Copy>(lists: Vec<(u64, u64, L)>, sheet: Option<u64>) -> std::result::Result<(u64, L), Vec<u64>> {
+    let mut on_sheet = lists.iter().filter(|(_, on, _)| Some(*on) == sheet);
+    if let (Some(only), None) = (on_sheet.next(), on_sheet.next()) {
+        return Ok((only.0, only.2));
+    }
+    match lists.as_slice() {
+        [only] => Ok((only.0, only.2)),
+        _ => Err(lists.iter().map(|(id, ..)| *id).collect()),
     }
 }
 

@@ -875,7 +875,7 @@ fn corner_ends(
         add_corner(&mut out, &c, cut.flips(), cuts, segments, regions, placed, o.gap)?;
         for (j, e) in ends.iter().enumerate().skip(2) {
             let against = ends.iter().take(j).map(|e| e.0).collect();
-            fits.push(Fit { member: e.0, at_start: e.1, against, gap: Some(o.gap), coped: Some(coped_here) });
+            fits.push(Fit { member: e.0, at_start: e.1, against, gap: Some(o.gap), coped: Some(coped_here), square: !coped_here });
         }
     }
     for c in &crowded {
@@ -919,7 +919,7 @@ fn crowded(segments: &[(String, Vec3, Vec3)], planes: &[MemberPlane], drawn: &[u
         pair.sort_unstable();
         corners.push(Corner { point, ends: pair });
         for (j, e) in rest.iter().enumerate() {
-            fits.push(Fit { member: e.0, at_start: e.1, against: ends.iter().take(j + 2).map(|e| e.0).collect(), gap: None, coped: None });
+            fits.push(Fit { member: e.0, at_start: e.1, against: ends.iter().take(j + 2).map(|e| e.0).collect(), gap: None, coped: None, square: false });
         }
     }
     fits.sort_by_key(|f| place(f.member));
@@ -989,7 +989,7 @@ pub(crate) fn tees(
             against.extend(near.map(|e| e.0));
             against.sort_by_key(|&k| place(k));
             against.dedup();
-            Fit { member: m, at_start, against, gap: None, coped: None }
+            Fit { member: m, at_start, against, gap: None, coped: None, square: false }
         })
         .collect()
 }
@@ -1301,12 +1301,14 @@ fn put_tee(fits: &mut Vec<Fit>, (m, at_start, span): (usize, bool, usize), o: &O
         // The frame's fit, coped where the override says so.
         CornerType::Auto => o.coped.filter(|c| *c),
     };
+    let square = coped == Some(false);
     match at.and_then(|k| fits.get_mut(k)) {
         Some(f) => {
             f.gap = Some(o.gap);
             f.coped = coped.or(f.coped);
+            f.square = square;
         }
-        None => fits.push(Fit { member: m, at_start, against: vec![span], gap: Some(o.gap), coped }),
+        None => fits.push(Fit { member: m, at_start, against: vec![span], gap: Some(o.gap), coped, square }),
     }
     Ok(())
 }
@@ -1831,9 +1833,9 @@ fn along(plane: Plane, regions: &[Region2], d: Vec3) -> (Plane, Cow<'_, [Region2
 /// the members it fits against (where the end's line leaves the box round each one's section, at any angle), so the fit
 /// leaves the end reaching across their open side to the face beyond, not stopping at their lines. A tube's or a bar's
 /// fit fills its whole side, so their ends (and their faces' names) stay as they were: built to the line's end. A butt square on their
-/// outside (`coped: Some(false)`) needs none.
+/// outside (`square`) needs none.
 fn fit_reach(segments: &[(String, Vec3, Vec3)], regions: &[Region2], placed: &dyn Fn(usize, Vec3) -> Plane, f: &Fit) -> f64 {
-    if f.coped == Some(false) || !frame_multi_trim::is_open(regions) {
+    if f.square || !frame_multi_trim::is_open(regions) {
         return 0.0;
     }
     let Some((_, a, b)) = segments.get(f.member) else { return 0.0 };
@@ -1932,7 +1934,7 @@ fn auto_ends(
                 let (mut through, _) = cuts(CornerType::Butt)?;
                 through.truncate(1);
                 add_corner(&mut out, &c, true, (through, None), segments, regions, placed, g)?;
-                fits.push(Fit { member: ac.short.0, at_start: ac.short.1, against: vec![ac.long.0], gap: ac.gap, coped: None });
+                fits.push(Fit { member: ac.short.0, at_start: ac.short.1, against: vec![ac.long.0], gap: ac.gap, coped: ac.coped, square: false });
             }
             (kind, _) => add_corner(&mut out, &c, kind.flips(), cuts(kind.coped(ac.coped.unwrap_or(coped)))?, segments, regions, placed, g)?,
         }
@@ -2021,17 +2023,19 @@ fn fit_members(
     (coped, gap): (bool, f64),
 ) -> Result<()> {
     let no_member = |m: usize| DocError::Invalid(format!("no member {m}"));
-    // Each member's tool for each gap (by the gap's bits) and shape.
-    let mut tools: HashMap<(usize, u64, Option<bool>), kernel::Body> = HashMap::new();
+    // Each member's tool for each gap (by the gap's bits), for each Coped, and for a square butt.
+    let mut tools: HashMap<(usize, u64, bool, bool), kernel::Body> = HashMap::new();
     let gap_of = |f: &Fit| f.gap.unwrap_or(gap);
-    // A T-joint's override copes it (`Some(true)`) or butts it square on the other member's outside (`Some(false)`),
-    // whatever the frame's Coped; else the frame's fit.
+    let coped_of = |f: &Fit| f.coped.unwrap_or(coped);
+    // A T-joint's Butt stops square on the other member's outside (`square`), whatever the frame's Coped.
+    let key_of = |t: usize, f: &Fit| (t, gap_of(f).to_bits(), coped_of(f), f.square);
     for f in fits {
         for &t in &f.against {
-            if let std::collections::hash_map::Entry::Vacant(slot) = tools.entry((t, gap_of(f).to_bits(), f.coped)) {
-                let tool = match f.coped {
-                    Some(false) => member_box_tool(segments, regions, placed, ends, t, gap_of(f))?,
-                    shape => member_tool(segments, regions, placed, ends, t, shape.unwrap_or(coped), gap_of(f))?,
+            if let std::collections::hash_map::Entry::Vacant(slot) = tools.entry(key_of(t, f)) {
+                let tool = if f.square {
+                    member_box_tool(segments, regions, placed, ends, t, gap_of(f))?
+                } else {
+                    member_tool(segments, regions, placed, ends, t, coped_of(f), gap_of(f))?
                 };
                 slot.insert(tool.body);
             }
@@ -2067,7 +2071,7 @@ fn fit_members(
                 .against
                 .iter()
                 .filter_map(|&t| {
-                    let (body, line) = (tools.get(&(t, gap_of(f).to_bits(), f.coped))?, &segments.get(t)?.0);
+                    let (body, line) = (tools.get(&key_of(t, f))?, &segments.get(t)?.0);
                     let roles = (0..body.face_count()).map(|k| vec![format!("{end_role}:{line}:face:{k}")]).collect();
                     Some(Traced::made(body.clone(), Some(roles)))
                 })
