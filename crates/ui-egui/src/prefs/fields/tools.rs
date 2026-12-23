@@ -40,13 +40,13 @@ macro_rules! tools_preferences {
             fillet_legacy_radius: bool = false, PAGE_TOOLS => check_id_help("prefs.fillet_legacy_radius", "prefs.fillet_legacy_radius.help");
             /// A new Frame Member's Coped (each butt cut to the other tube's real shape); a member being
             /// edited keeps its own. Off by default, as before.
-            frame_default_coped: bool = false, PAGE_TOOLS => check_id("prefs.frame_default_coped");
+            frame_default_coped: bool = false, PAGE_TOOLS => check_id_help("prefs.frame_default_coped", "prefs.frame_default_coped_tip");
             /// A new Frame Member's corner type: `auto`, `none` (the default, as before), `mitre` or `butt`;
             /// a member being edited keeps its own.
             frame_default_corner: String = "none".into(), PAGE_TOOLS;
             /// A new Frame Member's Fit ends (free ends fitted to earlier Frame Members); on by default, as
             /// before.
-            frame_default_fit_ends: bool = true, PAGE_TOOLS => check_id("prefs.frame_default_fit_ends");
+            frame_default_fit_ends: bool = true, PAGE_TOOLS => check_id_help("prefs.frame_default_fit_ends", "prefs.frame_default_fit_ends_tip");
             /// The holes one Hole command makes (two or more) go into a feature folder in History, closed
             /// at first (`hole_place`). Off by default: each hole is its own entry in History, as before.
             hole_group: bool = false, PAGE_TOOLS => check_id("prefs.design_tools.hole_group");

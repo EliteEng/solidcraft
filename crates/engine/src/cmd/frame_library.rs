@@ -575,7 +575,7 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
             continue;
         }
         match file.materials.iter().find(|m| m.name.trim().eq_ignore_ascii_case(name)) {
-            Some(m) => new_materials.push(solidcraft_doc::UserMaterial { name: m.name.trim().to_string(), density: m.density_g_cm3, appearance: None, physical_card: None }),
+            Some(m) => new_materials.push(solidcraft_doc::UserMaterial { name: m.name.trim().to_string(), density: m.density_g_cm3, appearance: None, physical_card: None, origin: None }),
             None => param_warnings.push(format!(
                 "{}: its material `{name}` is in neither the design nor the library file, so its members are the default material until one of that name is made (material.create)",
                 e.name

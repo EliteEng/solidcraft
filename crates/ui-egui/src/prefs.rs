@@ -6444,7 +6444,8 @@ mod tests {
     /// with features keeps its own, and no preference leaves Default.
     #[test]
     fn a_new_design_takes_the_preferred_material() {
-        let grade = solidcraft_engine::doc::UserMaterial { name: "Grade 250".into(), density: 7.85, appearance: None, physical_card: None };
+        let grade =
+            solidcraft_engine::doc::UserMaterial { name: "Grade 250".into(), density: 7.85, appearance: None, physical_card: None, origin: None };
         let mut p = super::Prefs { default_material: "grade 250".into(), ..Default::default() };
         let mut s = solidcraft_engine::Session::default();
         super::apply_new_design_to_session(&mut s, std::slice::from_ref(&grade), &p);

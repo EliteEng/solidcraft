@@ -81,9 +81,9 @@ pub(super) fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
                     let current = app.preferences.default_material.clone();
                     let shown = if current.trim().is_empty() { solidcraft_engine::doc::DEFAULT_MATERIAL.to_string() } else { current.clone() };
                     ui_kit::settings_control_width(ui, t.space_24 * 9.0 + t.space_4, |ui| {
-                        let response = ui_kit::dropdown_menu(ui, "pref_default_material", &shown, |ui| {
+                        let response = ui_kit::dropdown_menu(ui, "pref_default_material", solidcraft_ui_text::tr_label(&shown), |ui| {
                             for name in &names {
-                                if ui_kit::list_picker(ui, name, name, name.eq_ignore_ascii_case(&shown)).clicked() {
+                                if ui_kit::list_picker(ui, name, solidcraft_ui_text::tr_label(name), name.eq_ignore_ascii_case(&shown)).clicked() {
                                     let chosen = if name == solidcraft_engine::doc::DEFAULT_MATERIAL { String::new() } else { name.clone() };
                                     if chosen != app.preferences.default_material {
                                         app.preferences.default_material = chosen;

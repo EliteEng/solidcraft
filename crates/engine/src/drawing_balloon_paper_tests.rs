@@ -140,7 +140,9 @@ fn hostile_places_and_arrows_never_panic() {
 #[test]
 fn a_cut_lists_balloon_is_a_hexagon_with_its_leader_on_its_rim() {
     let b = balloon([10.0, 20.0]);
-    let on = |tip: Vec2| balloon_group(&b, Outline::Hexagon, Some("3"), Some(tip), LINE_MM, &PaperFonts::new("", "en", true), TEXT_MM);
+    let on = |tip: Vec2| {
+        balloon_group(&b, Outline::Hexagon, Some("3"), Some(tip), LINE_MM, EndStyle::default(), &PaperFonts::new("", "en", true), TEXT_MM)
+    };
     for (tip, reach) in [(Vec2::new(60.0, 20.0), 10.0 / 3f64.sqrt()), (Vec2::new(10.0, -30.0), 5.0)] {
         let drawn = on(tip);
         valid(&drawn);

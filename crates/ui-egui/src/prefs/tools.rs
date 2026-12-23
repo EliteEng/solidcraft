@@ -167,7 +167,8 @@ pub(super) fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
             let mut selected = crate::dialogs_frame::CORNER_TYPES.iter().position(|c| c.0 == app.preferences.frame_default_corner).unwrap_or(1);
             let label = app.tr("prefs.frame_default_corner").to_string();
             ui_kit::row(ui, &label, |ui| {
-                ui_kit::dropdown(ui, "pref_frame_default_corner", &mut selected, &labels);
+                let response = ui_kit::dropdown(ui, "pref_frame_default_corner", &mut selected, &labels);
+                response.backing_on_hover_text(app.tr("prefs.frame_defaults"));
             });
             if let Some((name, _)) = crate::dialogs_frame::CORNER_TYPES.get(selected) {
                 app.preferences.frame_default_corner = (*name).to_string();
