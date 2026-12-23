@@ -2497,6 +2497,9 @@ fn an_override_row_copes_its_own_butt() {
 #[test]
 fn a_corner_ticked_back_to_the_frames_coped_follows_the_frame() {
     let (mut h, _) = overrides_dialog("butt");
+    // One corner, so its card is in the window.
+    h.app.dialog.as_mut().unwrap().inputs[2].items.truncate(1);
+    h.frames(2);
     let ([x, y], _) = frame_coped(&h);
     let corner = |h: &crate::scenario::Harness| {
         let [_, card] = h.widget("Corner 1").unwrap();
@@ -2754,7 +2757,7 @@ fn overrides_dialog(corner: &str) -> (crate::scenario::Harness, [Sel; 2]) {
 }
 
 /// With two or more corners picked, "All n corners" rows above the corners' own rows give them one type, gap and
-/// Coped at once; what they set goes into the command as each corner's own.
+/// Coped at once; what they set goes into the command as each corner's own, a Coped equal to the frame's as the frame's.
 #[test]
 fn several_corners_are_set_at_once() {
     let (mut h, picks) = overrides_dialog("mitre");
@@ -2767,6 +2770,15 @@ fn several_corners_are_set_at_once() {
         let row = &c[0].1["corners"][k];
         assert_eq!((row["kind"].as_str(), row["gap"].as_str(), row["coped"].as_bool()), (Some("butt"), Some("3 mm"), Some(true)), "{}", c[0].1);
     }
+    // Set back to the frame's Coped, the corners follow the frame again.
+    let m = member(h.app.dialog.as_mut().unwrap());
+    set_corners(m, &picks, None, None, Some(false));
+    assert!(m.overrides.iter().all(|o| o.coped.is_none()), "the frame's: {:?}", m.overrides.iter().map(|o| o.coped).collect::<Vec<_>>());
+    // A mitre can't be coped, so it saves no Coped; the butt beside it does.
+    set_corners(m, &picks[..1], Some(corner_type("mitre")), None, None);
+    set_corners(m, &picks, None, None, Some(true));
+    let coped = |m: &Member, pick: &Sel| m.overrides.iter().find(|o| o.pick == *pick).unwrap().coped;
+    assert_eq!((coped(m, &picks[0]), coped(m, &picks[1])), (None, Some(true)), "the mitre, then the butt");
     // One corner alone has only its own rows.
     let d = h.app.dialog.as_mut().unwrap();
     d.inputs[2].items.truncate(1);
@@ -2865,7 +2877,7 @@ fn coped_is_a_tick_box_beside_fit_ends() {
     // Each override card offers its own Coped, under the card's header.
     let boxes = h.widgets("Coped");
     let [_, card] = h.widget("Corner 1").unwrap();
-    assert_eq!(boxes.len(), 3, "the frame's Coped and one per corner: {boxes:?}");
+    assert_eq!(boxes.len(), 4, "the frame's Coped, All 2 corners' and one per corner: {boxes:?}");
     assert!(boxes.iter().any(|&[bx, by]| by > card && [bx, by] != [x, y]), "Corner 1's own Coped under {card}: {boxes:?}");
     member(h.app.dialog.as_mut().unwrap()).corner = corner_type("none");
     h.frames(2);
