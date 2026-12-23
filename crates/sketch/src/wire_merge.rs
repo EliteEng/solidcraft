@@ -154,6 +154,12 @@ impl Sketch {
                     map_point(b);
                     a != b
                 }
+                // The middle of a piece, or of the line it was, goes with the piece, as its length does.
+                WireConstraintKind::Midpoint { line, .. } if in_run(line) => false,
+                WireConstraintKind::Midpoint { p, .. } => {
+                    map_point(p);
+                    true
+                }
                 WireConstraintKind::PointOnLine { p, line } => {
                     map_point(p);
                     if in_run(line) {

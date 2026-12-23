@@ -17,9 +17,9 @@ use cad_values::{Seg2, Vec2, Vec3};
 use serde_json::{Value, json};
 use solidcraft_doc::display_units::unit_scale;
 use solidcraft_doc::drawing::dimension::{
-    AngleArm, Candidate, CornerPick, Dimension, DimensionKind, DimensionRole, DimensionSpacing, DimensionTolerance, EdgePick,
-    LinePick, ModelEdge, ModelFace, ModelPoint, Reference, Resolved, RoundFace, SeenCylinder, SetKind, Silhouette, Status, TextPlace, along_view,
-    check_chain_length, check_set_targets,
+    AngleArm, Candidate, CornerPick, Dimension, DimensionKind, DimensionRole, DimensionSpacing, DimensionTolerance, EdgePick, LinePick, ModelEdge,
+    ModelFace, ModelPoint, Reference, Resolved, RoundFace, SeenCylinder, SetKind, Silhouette, Status, TextPlace, along_view, check_chain_length,
+    check_set_targets,
 };
 use solidcraft_doc::drawing::flat_ref::{FlatFeatures, FlatKind, FlatRef};
 use solidcraft_doc::drawing::length_format::LengthFormat;

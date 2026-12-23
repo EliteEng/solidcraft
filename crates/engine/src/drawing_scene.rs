@@ -2488,7 +2488,16 @@ fn drawn_balloons(
         let tip = balloon.tip.map(Vec2::from).or_else(|| resolved.point.map(|p| frame.to_paper(p)));
         let outline = if d.is_cut_balloon(balloon) { Outline::Hexagon } else { Outline::Circle };
         // Centred on the view, as its frame is: the scene moves it to the view's centre.
-        let paper = balloon_group(balloon, outline, row.item(), tip, LineKind::Thin.width_mm(group), d.view_terminator(view), lettering, d.dimension_text_mm());
+        let paper = balloon_group(
+            balloon,
+            outline,
+            row.item(),
+            tip,
+            LineKind::Thin.width_mm(group),
+            d.view_terminator(view),
+            lettering,
+            d.dimension_text_mm(),
+        );
         let why = base.why.clone().or(paper.why);
         DrawnDimension {
             row: Some(row),

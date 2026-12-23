@@ -919,7 +919,14 @@ fn crowded(segments: &[(String, Vec3, Vec3)], planes: &[MemberPlane], drawn: &[u
         pair.sort_unstable();
         corners.push(Corner { point, ends: pair });
         for (j, e) in rest.iter().enumerate() {
-            fits.push(Fit { member: e.0, at_start: e.1, against: ends.iter().take(j + 2).map(|e| e.0).collect(), gap: None, coped: None, square: false });
+            fits.push(Fit {
+                member: e.0,
+                at_start: e.1,
+                against: ends.iter().take(j + 2).map(|e| e.0).collect(),
+                gap: None,
+                coped: None,
+                square: false,
+            });
         }
     }
     fits.sort_by_key(|f| place(f.member));

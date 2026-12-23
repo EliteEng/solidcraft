@@ -30,8 +30,8 @@ use crate::drawing_table_paper::{Unplaced, drawing_space, place};
 use crate::drawing_view::Room;
 use crate::params::bad;
 use crate::schema::drawing_table::{
-    AddParams, CutListAddParams, DeleteParams, DeleteResult, EditParams, InspectOverride, InspectParams, InspectResult, InspectRow, InspectWarning, KindParam, ListSet,
-    RenumberParams, RenumberResult, RevisionTableParams, TableResult, TableSet,
+    AddParams, CutListAddParams, DeleteParams, DeleteResult, EditParams, InspectOverride, InspectParams, InspectResult, InspectRow, InspectWarning,
+    KindParam, ListSet, RenumberParams, RenumberResult, RevisionTableParams, TableResult, TableSet,
 };
 use crate::schema::{TypedContract, output_schema_for};
 use crate::{EngineError, Result, Session};
