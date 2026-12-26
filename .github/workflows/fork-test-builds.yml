@@ -22,47 +22,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  windows:
-    name: Windows portable
-    if: github.repository_owner == 'EliteEng'
-    runs-on: windows-2025
-    timeout-minutes: 300
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@1.99.1
-        with:
-          targets: x86_64-pc-windows-msvc
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          key: fork-windows-x64
-      - name: Version
-        shell: pwsh
-        run: |
-          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
-          "SOLIDCRAFT_VERSION=$v-test+$("${{ github.sha }}".Substring(0,9))" | Out-File -FilePath $env:GITHUB_ENV -Append
-      - name: Build and package (portable zip)
-        shell: pwsh
-        run: ./packaging/windows/package.ps1 -Arch x64 -PortableOnly
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: solidcraft-${{ github.sha }}-windows-portable
-          path: dist/release/*-portable.zip
-          retention-days: 14
-          compression-level: 0
-          if-no-files-found: error
-
   linux:
     name: Linux AppImage
     if: github.repository_owner == 'EliteEng'
     # The oldest GitHub-hosted image, so the binaries only need glibc >= 2.35.
     runs-on: ubuntu-22.04
-    timeout-minutes: 180
+    timeout-minutes: 340
+    env:
+      # Two at a time: the engine and window crates together outgrew the runner.
+      CARGO_BUILD_JOBS: 2
+      BUILD_SHA: da66e11b403b7ccf4839c7e717d058a1ae702832
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ env.BUILD_SHA }}
+      - name: Add swap
+        run: |
+          df -h / /mnt; free -h
+          sudo fallocate -l 20G /mnt/swap2 || sudo fallocate -l 12G /swap2
+          for f in /mnt/swap2 /swap2; do if [ -s "$f" ]; then sudo chmod 600 "$f"; sudo mkswap "$f"; sudo swapon "$f"; break; fi; done
+          free -h; df -h / /mnt
       - name: Install packaging tools
         run: |
           sudo apt-get update
@@ -74,7 +54,7 @@ jobs:
       - name: Version
         run: |
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          echo "SOLIDCRAFT_VERSION=$v-test+${GITHUB_SHA::9}" >> "$GITHUB_ENV"
+          echo "SOLIDCRAFT_VERSION=$v-test+${BUILD_SHA::9}" >> "$GITHUB_ENV"
       - name: Build and package (AppImage, tar.gz)
         run: packaging/linux/package.sh --formats "appimage tar"
       - name: Check the AppImage starts
@@ -83,7 +63,7 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN=1 dist/release/*.AppImage --version
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: solidcraft-${{ github.sha }}-linux-x86_64
+          name: solidcraft-${{ env.BUILD_SHA }}-linux-x86_64
           path: |
             dist/release/*.AppImage
             dist/release/*.tar.gz
