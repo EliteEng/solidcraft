@@ -590,7 +590,10 @@ fn member_groups(s: &Session, cmd: &str, p: &Value) -> Result<Vec<MemberGroup>> 
         Some(_) => {
             return Err(bad(
                 cmd,
-                format!("`groups` must list 1…{} groups, each {{lines, anchor?, locate?, offset?, point?, angle?, mirror?, body_name?}}", frame::MAX_MEMBERS),
+                format!(
+                    "`groups` must list 1…{} groups, each {{lines, anchor?, locate?, offset?, point?, angle?, mirror?, body_name?}}",
+                    frame::MAX_MEMBERS
+                ),
             ));
         }
     };

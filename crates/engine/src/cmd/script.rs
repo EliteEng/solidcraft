@@ -648,13 +648,14 @@ script_fields! {
         browser_groups, browser_order, timeline_groups, visibility, hidden_sketch_copies, drawings, notes, design_notes, annotations,
         welds, weld_execution_class, weld_standard, weld_symbol_look, named_selections, gears, collision_shapes,
         edgeless_bodies, triangle_edge_bodies, massless_bodies, plane_extents, view_frame, plugin_data, render,
-        bend_notes, plugin_screens, file_materials,
+        bend_notes, plugin_screens, file_materials, frame_profiles, default_material, cut_list,
     ],
     other: [
         // File, load, naming and allocation state.
         load_warnings, faces_renumbered, pieces_named_before, pieces_never_asked, kept_faces, joins_saved_as_one, body_name_log,
         newer_file, container_generator, weld_touches, kernel, next_id, reserved_body_names, first_box_picks, deleted_feature_names,
         next_component_color_index, linked_bodies_left_out, plugin_data_omissions,
+        frame_profiles_issued,
         // Additional weld and review records.
         weld_bodies, weld_sequence, markup_images,
     ],
@@ -715,6 +716,9 @@ fn timeline_steps(
         (!doc.user_parameter_groups.groups().iter().any(|g| !required_ns.contains(&g.id)), "user parameter groups"),
         (doc.visibility.is_empty() && doc.hidden_sketch_copies.is_empty(), "hidden items and display opacity"),
         (doc.drawings.is_empty(), "drawings"),
+        (doc.frame_profiles.is_empty(), "the frame profile library (frame.library.export)"),
+        (doc.default_material.is_none(), "the design's default material (material.default)"),
+        (doc.cut_list.is_empty(), "cut list numbers and names"),
         (doc.notes.is_empty(), "notes (note.add)"),
         (doc.design_notes.is_empty(), "design notes (design_notes.record)"),
         (doc.annotations.is_empty(), "model annotations"),

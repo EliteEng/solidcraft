@@ -223,7 +223,10 @@ impl Sketch {
                 }
                 // An equal length measured a piece.
                 WireConstraintKind::Equal { a, b, arcs: false } if in_run(a) || in_run(b) => false,
-                WireConstraintKind::Equal { .. } | WireConstraintKind::Radius { .. } => true,
+                WireConstraintKind::Equal { .. }
+                | WireConstraintKind::Radius { .. }
+                | WireConstraintKind::Diameter { .. }
+                | WireConstraintKind::ArcLength { .. } => true,
                 WireConstraintKind::Tangent { line, line_end, arc, .. } if in_run(line) => match goes.get(&end(line, *line_end)) {
                     Some(Goes::End(i)) => {
                         *line = kept.clone();
