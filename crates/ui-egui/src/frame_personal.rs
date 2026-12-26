@@ -589,11 +589,17 @@ fn shown(e: &LibraryProfile, source: Option<(&Source, &[String])>) -> Value {
 /// The profile the window's `library` id names, as `frame.member` takes it in `library`. A
 /// personal one goes whole, with its material, and the member copies both into the design. One of
 /// the design's own goes by id, unless the design hasn't got the material it names and your
-/// folders have: then it goes whole too, and the design gets the material.
+/// folders have, or it names none and your profile of that name and section does: then it goes whole
+/// too, and the design gets the material.
 pub fn member_library(app: &SolveApp, id: &str) -> Value {
     let doc = &app.session.doc;
     let own = doc.library_profile(id);
-    let Some(e) = own.or_else(|| get(app, id)) else { return json!(id) };
+    // The design's copy from before your profile named a material: yours is sent, and gives it one.
+    let named = own.filter(|e| e.material.is_none()).and_then(|e| {
+        let same = |p: &&LibraryProfile| p.material.is_some() && p.name.eq_ignore_ascii_case(&e.name) && p.section == e.section;
+        entries(app).into_iter().find(same)
+    });
+    let Some(e) = named.or(own).or_else(|| get(app, id)) else { return json!(id) };
     let material = e
         .material
         .as_deref()
@@ -606,7 +612,7 @@ pub fn member_library(app: &SolveApp, id: &str) -> Value {
             scan.iter().filter(|l| l.entry.name.eq_ignore_ascii_case(&e.name)).find(named).or_else(|| scan.iter().find(named))
         })
         .and_then(|l| l.material.as_ref());
-    if own.is_some() && material.is_none() {
+    if own.is_some() && named.is_none() && material.is_none() {
         return json!(id);
     }
     let mut v = shown(e, None);

@@ -237,6 +237,17 @@ fn a_personal_profiles_material_comes_with_it() {
     }
     assert_eq!(material(&app), (grade.to_string(), 7.85));
     assert_eq!(app.session.doc.frame_profiles.len(), 1, "the profile there is used, not copied again");
+    // As a design made before the profile named a material at all: it takes the name too.
+    app.session.doc_mut().user_materials.clear();
+    app.session.doc_mut().frame_profiles[0].material = None;
+    app.session.doc_mut().frame_profiles[0].description = Some("an older description".into());
+    assert_eq!(material(&app).0, "Default");
+    let dialog = crate::dialogs::for_feature(&app, feature, None).unwrap();
+    for (id, p) in crate::dialogs::apply_commands(&app, &dialog).unwrap() {
+        app.run(&id, p).unwrap();
+    }
+    assert_eq!(material(&app), (grade.to_string(), 7.85));
+    assert_eq!(app.session.doc.frame_profiles.len(), 1, "no second copy of the section");
     // Saving, removing and exporting keep the material with the profiles that name it.
     app.run("frame.personal.remove", json!({"name": "Pipe B"})).unwrap();
     let left: Value = serde_json::from_slice(&std::fs::read(pipes.join("pipes.json")).unwrap()).unwrap();

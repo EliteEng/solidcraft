@@ -555,7 +555,16 @@ pub(super) fn member_entry(s: &Session, cmd: &str, v: &Value) -> Result<(JoinedL
     e.check().map_err(|err| bad(cmd, format!("`library`: {err}")))?;
     admit(s, cmd, &e)?;
     let mut lib = s.doc.frame_profiles.clone();
-    let (id, _) = library::merge(&mut lib, s.doc.frame_profiles_issued, e).map_err(|err| bad(cmd, err.to_string()))?;
+    // The design's copy of this section from before it named a material takes the material, rather
+    // than a second profile being added beside it: every member made from it is then weighed right.
+    let unnamed = |had: &&mut LibraryProfile| had.material.is_none() && had.name.eq_ignore_ascii_case(&e.name) && had.section == e.section;
+    let id = match lib.iter_mut().find(unnamed).filter(|_| e.material.is_some()) {
+        Some(had) => {
+            had.material = e.material.clone();
+            had.id.clone()
+        }
+        None => library::merge(&mut lib, s.doc.frame_profiles_issued, e).map_err(|err| bad(cmd, err.to_string()))?.0,
+    };
     let entry = lib.iter().find(|x| x.id == id);
     let name = entry.map(|x| x.name.clone()).unwrap_or_default();
     let (materials, _) = missing_materials(s, cmd, entry, &given)?;
