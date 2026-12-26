@@ -67,6 +67,8 @@ pub struct State {
     dimension: Option<dimension::Draft>,
     edge_hover: Option<edge_pick::Hover>,
     dimension_edit: Option<panels::DimensionEdit>,
+    /// Only applies while the Dimension tool is in hand.
+    prefer_hidden_dimension: bool,
     balloon: Option<balloon::Draft>,
     balloon_edit: Option<balloon::Edit>,
     /// The parts list or cut list chosen for the balloons placed next, kept from one use of the tool to
@@ -154,6 +156,7 @@ pub fn enter(app: &mut SolveApp, drawing: bool) -> Result<(), String> {
         app.drawing_workspace.section = None;
         app.drawing_workspace.breaks = None;
         app.drawing_workspace.dimension = None;
+        app.drawing_workspace.prefer_hidden_dimension = false;
         app.drawing_workspace.edge_hover = None;
         app.drawing_workspace.dimension_edit = None;
         app.drawing_workspace.centre_line = None;
@@ -263,6 +266,11 @@ pub(crate) fn left_for_new(app: &SolveApp) -> Option<&solidcraft_engine::doc::dr
 /// reverse. Drawing's own is kept only while its objects are still there.
 pub(crate) fn swap_selection(app: &mut SolveApp) {
     select_receiver(app, active(app));
+}
+
+/// Whether the selection is the sheet's, not the model's.
+pub(crate) fn selection_is_drawings(app: &SolveApp) -> bool {
+    app.drawing_workspace.selection_is_drawings
 }
 
 pub(crate) fn select_receiver(app: &mut SolveApp, drawings: bool) {
@@ -576,6 +584,7 @@ pub fn close_panel(app: &mut SolveApp) -> bool {
     app.drawing_workspace.breaks = None;
     app.drawing_workspace.export = None;
     app.drawing_workspace.dimension = None;
+    app.drawing_workspace.prefer_hidden_dimension = false;
     app.drawing_workspace.edge_hover = None;
     app.drawing_workspace.dimension_edit = None;
     app.drawing_workspace.centre_line = None;
@@ -5214,6 +5223,38 @@ mod tests {
         assert!(first.app.session.open_drawing.is_none());
         assert!(first.app.session.doc.drawings.is_empty(), "no Drawing or Sheet is created before confirmation");
         assert!(first.app.drawing_workspace.add_sheet.is_none());
+    }
+
+    /// The drawing panels' number fields take a decimal comma, as every other number field does
+    /// (#1347): a tolerance of `0,1` greyed out OK, though a sketch dimension reads it.
+    #[test]
+    fn the_panels_number_fields_take_a_decimal_comma() {
+        type Read = fn(&str) -> Option<f64>;
+        let fields: [(&str, Read); 5] = [
+            ("tolerance", |text| panels::tolerance_number(text, "mm")),
+            ("offset", panels::offset_mm),
+            ("margin", margins::millimetres),
+            ("parts list size", |text| parts_list::millimetres(text).ok()),
+            ("angle", placement::parse_angle_deg),
+        ];
+        for (name, read) in fields {
+            assert_eq!(read("12.5"), Some(12.5), "{name}");
+            assert_eq!(read("12,5"), Some(12.5), "{name}");
+            for bad in ["1.234,5", "1,2,3", ",", "abc", "", "NaN", "inf"] {
+                assert_eq!(read(bad), None, "{name}: {bad}");
+            }
+        }
+        for text in ["-0,05 mm", "\u{2212}0,05", "-0.05mm"] {
+            assert_eq!(panels::tolerance_number(text, "mm"), Some(-0.05), "{text}");
+        }
+        assert_eq!(panels::offset_mm("7,5 mm"), Some(7.5));
+        assert_eq!(placement::parse_angle_deg("22,5°"), Some(22.5));
+        // A custom sheet's sides.
+        use solidcraft_engine::geom::drawing_sheet::{Orientation, Sheet, SheetSize};
+        let mut choice =
+            panels::PaperChoice::new(Sheet { size: SheetSize::Custom { sides_mm: [200.0, 400.0] }, orientation: Orientation::Landscape });
+        (choice.short, choice.long) = ("210,5".into(), "297,25".into());
+        assert_eq!(choice.selected().unwrap().size, SheetSize::Custom { sides_mm: [210.5, 297.25] });
     }
 
     #[test]

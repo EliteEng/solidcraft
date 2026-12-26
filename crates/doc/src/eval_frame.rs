@@ -2560,9 +2560,9 @@ fn placed_profile(doc: &Document, vals: &BTreeMap<String, Value>, f: &Feature, s
     // Several groups share one section: they agree on Mirror ([`frame::check_group_options`]).
     let mirror = first.mirror;
     // A group's profile point on its lines and its turn about them: its placement point, else its
-    // `locate`, else its anchor, else a library profile's default point ([`placed_section`]).
+    // `locate`, else its `offset` from its anchor, else its anchor, else a library profile's default point ([`placed_section`]).
     let place = |g: &frame::MemberGroup| -> Result<(Vec<Region2>, Vec2, f64)> {
-        let (regions, at) = placed_section(section.clone(), g.anchor, g.point.as_deref(), g.locate, mirror)?;
+        let (regions, at) = placed_section(section.clone(), g.anchor, g.point.as_deref(), g.locate, g.offset, mirror)?;
         let turn = match &g.angle {
             Some(e) => val(vals, e, Kind::Angle)?,
             None => 0.0,
@@ -3614,7 +3614,8 @@ pub(super) struct ProfileSection {
 
 /// The section's regions as they are placed (mirrored across the profile's y axis when asked), and
 /// the point of them that sits on the line: the placement point named `point`; else the `locate`d
-/// point, measured from the profile's origin; else `anchor` when it isn't the origin; else a library
+/// point, measured from the profile's origin; else the point `offset` from `anchor`; else `anchor`
+/// when it isn't the origin; else a library
 /// profile's default point; else the origin. A mirrored profile's bounding-box points are those of
 /// the mirrored outline (its `top_left` is still at the top left); the points its kind generates or
 /// its entry names move with the material (its `heel` stays the heel).
@@ -3623,6 +3624,7 @@ pub(super) fn placed_section(
     anchor: frame::Anchor,
     point: Option<&str>,
     locate: Option<[f64; 2]>,
+    offset: Option<[f64; 2]>,
     mirror: bool,
 ) -> Result<(Vec<Region2>, Vec2)> {
     let ProfileSection { regions, points, default_point, origin, .. } = section;
@@ -3638,14 +3640,21 @@ pub(super) fn placed_section(
         (Some(name), _, _) => frame_library::find_point(&points, name)?,
         (None, Some([x, y]), _) => {
             // A design file is hostile input: the command checks the point, a file may not.
-            if !(x.is_finite() && y.is_finite() && x.abs() <= frame::MAX_PROFILE_SIZE && y.abs() <= frame::MAX_PROFILE_SIZE) {
+            if !(frame::within_profile_size(x) && frame::within_profile_size(y)) {
                 return Err(DocError::Invalid(format!("frame member `locate` must be two finite lengths within {} mm", frame::MAX_PROFILE_SIZE)));
             }
-            // Measured from the profile's own origin (`Profile::origin`): the built-in region is
-            // centred on its bounding box, so that origin moves when the section's size changes,
-            // and the located point moves with it.
-            let p = origin + Vec2::new(x, y);
-            if mirror { Vec2::new(-p.x, p.y) } else { p }
+            located_point(origin, mirror, [x, y])
+        }
+        // The command never saves both. The last release does when it edits a member with an `offset`
+        // it can't read: the `locate` it wrote is the newer choice.
+        (None, None, _) if let Some([a, b]) = offset => {
+            if !(frame::within_offset(a) && frame::within_offset(b)) {
+                return Err(DocError::Invalid(format!(
+                    "frame member `offset` must be two finite lengths within {} mm",
+                    2.0 * frame::MAX_PROFILE_SIZE
+                )));
+            }
+            frame::anchor_point(&regions, anchor) - Vec2::new(a, b)
         }
         (None, None, _) if !anchor.is_origin() => frame::anchor_point(&regions, anchor),
         (None, None, Some(name)) => frame_library::find_point(&points, &name)?,

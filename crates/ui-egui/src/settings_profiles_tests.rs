@@ -56,6 +56,7 @@ fn a_profile_holds_input_and_interface_settings_but_not_the_machine() {
     // 125 -> 126 because the Keep level key (level_key, #29141) is one more portable Navigation preference.
     // 126 -> 127 because lock_toolbar (Lock Toolbar) is one more portable
     // Layout preference.
+    // 126 -> 127 because radial_tools adds one portable Navigation preference (the radial menu tool lists).
     assert_eq!(
         keys.len(),
         127,
@@ -66,6 +67,7 @@ fn a_profile_holds_input_and_interface_settings_but_not_the_machine() {
         "maya_horizontal_zoom",
         "mouse_gestures",
         "radial_context_menu",
+        "radial_tools",
         "zoom_reverse",
         "theme",
         "theme_day",
@@ -892,6 +894,7 @@ fn profile_keys_cover_the_current_portable_preferences() {
         "project_options_dialog",
         "quick_measure",
         "radial_context_menu",
+        "radial_tools",
         "ribbon_click_ends_tool",
         "ribbon_help",
         "ribbon_icon_grid",
@@ -973,8 +976,8 @@ fn profile_keys_cover_the_current_portable_preferences() {
     // Test change: two more portable keys, browser_indent_guides and browser_color_tabs (#27671).
     // Test change: one more portable key, navigator_position (which corner of the viewport shows the view navigator, #28233).
     // Test change: one more portable key, level_key.
-    // Test change: one more portable key, lock_toolbar (Lock Toolbar).
-    assert_eq!(expected.len(), 127);
+    // Test change: two more portable keys, lock_toolbar (Lock Toolbar) and radial_tools.
+    assert_eq!(expected.len(), 128);
     assert_eq!(actual, expected);
 }
 
