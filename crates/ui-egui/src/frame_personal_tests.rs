@@ -196,3 +196,55 @@ fn a_folder_that_is_missing_is_reported_and_saves_go_to_one_that_can_be_written(
     assert!(err.contains("can't be written"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A personal profile's material comes with it: the member is that material and weighs what it
+/// should. A design that has the profile without its material (made before materials came along)
+/// gets it when the member is edited, without a second copy of the profile.
+#[test]
+fn a_personal_profiles_material_comes_with_it() {
+    let grade = "AS/NZS 1163 C250L0";
+    let mut app = SolveApp::new(Session::default(), Services::default());
+    let dir = temp_folder("materials");
+    let pipes = dir.join("Pipe");
+    std::fs::create_dir_all(&pipes).unwrap();
+    let pipe = |name: &str| json!({"name": name, "material": grade, "section": {"source": "built_in", "profile": {"kind": "round_tube", "diameter": 42.4, "wall": 3.2}}});
+    let file = |profiles: Vec<Value>| {
+        json!({"format": "solidcraft-frame-profiles/1", "profiles": profiles, "materials": [{"name": grade, "density_g_cm3": 7.85}]}).to_string()
+    };
+    std::fs::write(pipes.join("pipes.json"), file(vec![pipe("Pipe A"), pipe("Pipe B")])).unwrap();
+    app.run("frame.personal.folders", json!({"folders": [dir.to_string_lossy()]})).unwrap();
+    app.run("sketch.create", json!({"plane": "XY", "name": "Rail"})).unwrap();
+    app.run("sketch.line", json!({"points": [[0, 0], [1000, 0]]})).unwrap();
+    app.run("sketch.finish", json!({})).unwrap();
+    let material = |app: &SolveApp| {
+        let st = app.session.model.state();
+        let b = st.bodies.last().unwrap();
+        (app.session.doc.model_body_material(b), app.session.doc.model_body_density(b))
+    };
+    let library = crate::frame_personal::member_library(&app, "personal:pipe a");
+    assert_eq!(library["materials"], json!([{"name": grade, "density_g_cm3": 7.85}]), "{library}");
+    app.run("frame.member", json!({"sketch": "Rail", "library": library})).unwrap();
+    assert_eq!(material(&app), (grade.to_string(), 7.85));
+    // The design has both now, so the profile goes by its id.
+    assert_eq!(crate::frame_personal::member_library(&app, "lp1"), json!("lp1"));
+    // As a design saved without the material: the edit window's OK brings it.
+    app.session.doc_mut().user_materials.clear();
+    assert_eq!(material(&app).0, "Default");
+    let feature = app.session.doc.features.last().unwrap().id;
+    let dialog = crate::dialogs::for_feature(&app, feature, None).unwrap();
+    for (id, p) in crate::dialogs::apply_commands(&app, &dialog).unwrap() {
+        app.run(&id, p).unwrap();
+    }
+    assert_eq!(material(&app), (grade.to_string(), 7.85));
+    assert_eq!(app.session.doc.frame_profiles.len(), 1, "the profile there is used, not copied again");
+    // Saving, removing and exporting keep the material with the profiles that name it.
+    app.run("frame.personal.remove", json!({"name": "Pipe B"})).unwrap();
+    let left: Value = serde_json::from_slice(&std::fs::read(pipes.join("pipes.json")).unwrap()).unwrap();
+    assert_eq!(left["materials"][0]["name"], grade, "{left}");
+    app.run("frame.personal.add", json!({"id": "lp1", "replace": true})).unwrap();
+    let out = app.run("frame.personal.export", json!({"names": ["Pipe A"]})).unwrap();
+    assert_eq!(out["library"]["materials"], json!([{"name": grade, "density_g_cm3": 7.85}]), "{out}");
+    app.run("frame.personal.list", json!({"refresh": true})).unwrap();
+    assert!(crate::frame_personal::get(&app, "personal:pipe a").is_some_and(|e| e.material.as_deref() == Some(grade)));
+    let _ = std::fs::remove_dir_all(&dir);
+}

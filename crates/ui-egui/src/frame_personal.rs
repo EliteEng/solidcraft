@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use solidcraft_engine::doc::frame_library::{LibraryFile, LibraryProfile, MAX_CATEGORY_LEVELS, MAX_LIBRARY_PROFILES};
+use solidcraft_engine::doc::frame_library::{LibraryFile, LibraryMaterial, LibraryProfile, MAX_CATEGORY_LEVELS, MAX_LIBRARY_PROFILES};
 use solidcraft_engine::io::vfs;
 use solidcraft_engine::schema::frame_library::{FolderOut, MAX_PROFILE_FOLDERS, SkippedOut};
 
@@ -89,6 +89,9 @@ pub enum Source {
 #[derive(Clone, Debug)]
 pub struct Located {
     pub entry: LibraryProfile,
+    /// The material it names, as its library file defines it. One kept with the preferences has
+    /// none: only its material's name is kept there.
+    pub material: Option<LibraryMaterial>,
     pub source: Source,
 }
 
@@ -303,7 +306,8 @@ fn walk(dir: &Path, levels: &mut Vec<String>, folder: usize, scan: &mut Scan, fi
             }
             match read_file(&path) {
                 Ok(file) => {
-                    for e in file.profiles {
+                    let materials: Vec<Option<LibraryMaterial>> = file.profiles.iter().map(|e| file.material_of(e).cloned()).collect();
+                    for (e, material) in file.profiles.into_iter().zip(materials) {
                         if let Some(first) = scan.entries.iter().find(|l| l.entry.name.eq_ignore_ascii_case(&e.name)) {
                             let at = match &first.source {
                                 Source::Folder { file, .. } => shown(file),
@@ -314,7 +318,7 @@ fn walk(dir: &Path, levels: &mut Vec<String>, folder: usize, scan: &mut Scan, fi
                             continue;
                         }
                         let entry = LibraryProfile { id: id_for(&e.name), category: levels.clone(), ..e };
-                        scan.entries.push(Located { entry, source: Source::Folder { folder, file: path.clone() } });
+                        scan.entries.push(Located { entry, material, source: Source::Folder { folder, file: path.clone() } });
                     }
                 }
                 Err(reason) => scan.skipped.push(SkippedOut { path: shown(&path), reason }),
@@ -404,10 +408,22 @@ fn target(app: &SolveApp, key: Option<&str>) -> Result<Option<usize>, String> {
     }
 }
 
+/// A library file of `entries` with those of `materials` they name, each once.
+fn with_materials(entries: Vec<LibraryProfile>, materials: &[LibraryMaterial]) -> LibraryFile {
+    let mut file = LibraryFile::new(entries);
+    for m in materials {
+        let named = |e: &LibraryProfile| e.material.as_deref().is_some_and(|n| n.trim().eq_ignore_ascii_case(m.name.trim()));
+        if file.profiles.iter().any(named) && !file.materials.iter().any(|x| x.name.trim().eq_ignore_ascii_case(m.name.trim())) {
+            file.materials.push(m.clone());
+        }
+    }
+    file
+}
+
 /// Writes `entries` as a library file at `path`, making its folders. Only the profile folders
 /// are reached, whatever an agent's own folders are.
-fn write_file(roots: &[String], path: &Path, entries: Vec<LibraryProfile>) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(&LibraryFile::new(entries)).map_err(|e| e.to_string())?;
+fn write_file(roots: &[String], path: &Path, entries: Vec<LibraryProfile>, materials: &[LibraryMaterial]) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(&with_materials(entries, materials)).map_err(|e| e.to_string())?;
     let shown = path.to_string_lossy().into_owned();
     let scope = vfs::PathScope::new(roots.iter().map(PathBuf::from));
     vfs::scoped(Some(scope), || {
@@ -421,20 +437,27 @@ fn write_file(roots: &[String], path: &Path, entries: Vec<LibraryProfile>) -> Re
 
 /// Removes profile `name` from the library file it is in: the file goes when it held only that one.
 fn remove_from_file(roots: &[String], file: &Path, name: &str) -> Result<(), String> {
-    let rest: Vec<LibraryProfile> = read_file(file)?.profiles.into_iter().filter(|e| !e.name.eq_ignore_ascii_case(name)).collect();
+    let LibraryFile { profiles, materials, .. } = read_file(file)?;
+    let rest: Vec<LibraryProfile> = profiles.into_iter().filter(|e| !e.name.eq_ignore_ascii_case(name)).collect();
     if rest.is_empty() {
         let shown = file.to_string_lossy().into_owned();
         let scope = vfs::PathScope::new(roots.iter().map(PathBuf::from));
         vfs::scoped(Some(scope), || vfs::remove(&shown)).map_err(|e| format!("{shown}: {e}"))
     } else {
-        write_file(roots, file, rest)
+        write_file(roots, file, rest, &materials)
     }
 }
 
 /// Saves `entries` as personal profiles in folder `folder` (else the preferences), each in a file of
 /// its own under its categories; with `replace` in place of personal profiles of the same names.
 /// Every name is checked before anything is written.
-fn save(app: &mut SolveApp, entries: Vec<LibraryProfile>, replace: bool, folder: Option<&str>) -> Result<Vec<Located>, String> {
+fn save(
+    app: &mut SolveApp,
+    entries: Vec<LibraryProfile>,
+    materials: &[LibraryMaterial],
+    replace: bool,
+    folder: Option<&str>,
+) -> Result<Vec<Located>, String> {
     let target = target(app, folder)?;
     let roots = folders(app);
     let have = located(app).into_iter().map(|(e, s)| (e.name.clone(), s)).collect::<Vec<_>>();
@@ -479,7 +502,7 @@ fn save(app: &mut SolveApp, entries: Vec<LibraryProfile>, replace: bool, folder:
                 // The default folder is made by the first save.
                 std::fs::create_dir_all(root).map_err(|err| format!("{root}: {err}"))?;
                 let file = file_for(Path::new(root), &e);
-                write_file(&roots, &file, vec![e.clone()])?;
+                write_file(&roots, &file, vec![e.clone()], materials)?;
                 Source::Folder { folder: i, file }
             }
             None => {
@@ -488,7 +511,8 @@ fn save(app: &mut SolveApp, entries: Vec<LibraryProfile>, replace: bool, folder:
                 Source::Preferences
             }
         };
-        let l = Located { entry: e, source };
+        let material = with_materials(vec![e.clone()], materials).materials.pop().filter(|_| source != Source::Preferences);
+        let l = Located { entry: e, material, source };
         if let Source::Folder { folder, .. } = &l.source {
             if let Some(f) = app.frame_personal.scan.folders.get_mut(*folder) {
                 f.profiles += 1;
@@ -518,14 +542,15 @@ fn migrate(app: &mut SolveApp) -> Result<(), String> {
             Some(_) => kept.push(e),
             None => {
                 let file = file_for(Path::new(&root), &e);
-                let written =
-                    std::fs::create_dir_all(&root).map_err(|err| format!("{root}: {err}")).and_then(|()| write_file(&roots, &file, vec![e.clone()]));
+                let written = std::fs::create_dir_all(&root)
+                    .map_err(|err| format!("{root}: {err}"))
+                    .and_then(|()| write_file(&roots, &file, vec![e.clone()], &[]));
                 match written {
                     Ok(()) => {
                         if let Some(f) = app.frame_personal.scan.folders.get_mut(target) {
                             f.profiles += 1;
                         }
-                        app.frame_personal.scan.entries.push(Located { entry: e, source: Source::Folder { folder: target, file } });
+                        app.frame_personal.scan.entries.push(Located { entry: e, material: None, source: Source::Folder { folder: target, file } });
                     }
                     Err(err) => {
                         failed.get_or_insert(err);
@@ -561,9 +586,34 @@ fn shown(e: &LibraryProfile, source: Option<(&Source, &[String])>) -> Value {
     v
 }
 
-/// A personal profile as `frame.member` takes it in `library`.
-pub fn member_library(e: &LibraryProfile) -> Value {
-    shown(e, None)
+/// The profile the window's `library` id names, as `frame.member` takes it in `library`. A
+/// personal one goes whole, with its material, and the member copies both into the design. One of
+/// the design's own goes by id, unless the design hasn't got the material it names and your
+/// folders have: then it goes whole too, and the design gets the material.
+pub fn member_library(app: &SolveApp, id: &str) -> Value {
+    let doc = &app.session.doc;
+    let own = doc.library_profile(id);
+    let Some(e) = own.or_else(|| get(app, id)) else { return json!(id) };
+    let material = e
+        .material
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| doc.material_name(name).is_none())
+        .and_then(|name| {
+            let named = |l: &&Located| l.material.as_ref().is_some_and(|m| m.name.trim().eq_ignore_ascii_case(name));
+            let scan = &app.frame_personal.scan.entries;
+            // The same profile's file first: another folder's file may define the name otherwise.
+            scan.iter().filter(|l| l.entry.name.eq_ignore_ascii_case(&e.name)).find(named).or_else(|| scan.iter().find(named))
+        })
+        .and_then(|l| l.material.as_ref());
+    if own.is_some() && material.is_none() {
+        return json!(id);
+    }
+    let mut v = shown(e, None);
+    if let (Some(o), Some(m)) = (v.as_object_mut(), material) {
+        o.insert("materials".into(), json!([m]));
+    }
+    v
 }
 
 /// Sets the profile folders. While an agent runs the command, each folder must be one it may use.
@@ -702,7 +752,11 @@ pub fn command(app: &mut SolveApp, id: &str, reply: &Value) -> Result<Value, Str
                 .collect::<Result<Vec<_>, _>>()?;
             let replace = reply.get("replace").and_then(Value::as_bool).unwrap_or(false);
             let folder = reply.get("folder").and_then(Value::as_str);
-            let saved = save(app, entries, replace, folder)?;
+            let materials: Vec<LibraryMaterial> = match reply.get("materials") {
+                Some(m) => serde_json::from_value(m.clone()).map_err(|e| e.to_string())?,
+                None => Vec::new(),
+            };
+            let saved = save(app, entries, &materials, replace, folder)?;
             let mut out = json!({ "profiles": saved.iter().map(|l| shown(&l.entry, Some((&l.source, &roots)))).collect::<Vec<_>>() });
             if replace {
                 out["replace"] = json!(true);
@@ -759,7 +813,8 @@ pub fn command(app: &mut SolveApp, id: &str, reply: &Value) -> Result<Value, Str
             if chosen.is_empty() {
                 return Err("your library is empty: there is nothing to export".into());
             }
-            let v = serde_json::to_value(LibraryFile::new(chosen)).map_err(|e| e.to_string())?;
+            let materials: Vec<LibraryMaterial> = app.frame_personal.scan.entries.iter().filter_map(|l| l.material.clone()).collect();
+            let v = serde_json::to_value(with_materials(chosen, &materials)).map_err(|e| e.to_string())?;
             let mut out = json!({ "library": v });
             if let Some(path) = reply.get("path").and_then(Value::as_str) {
                 let text = serde_json::to_string_pretty(&out["library"]).map_err(|e| e.to_string())?;

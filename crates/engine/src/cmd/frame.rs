@@ -611,10 +611,10 @@ pub fn member_section_view(s: &Session, p: &Value) -> Result<frame::SectionView>
     // A whole library profile (a personal one) joins the design's library when the member is made: read the section
     // with it there, as the member will be, or it is a profile the design doesn't have and nothing is shown.
     let joined;
-    let doc = match library.filter(|lib| *lib != s.doc.frame_profiles) {
+    let doc = match library.filter(|lib| lib.profiles != s.doc.frame_profiles) {
         Some(lib) => {
             let mut d = (*s.doc).clone();
-            d.frame_profiles = lib;
+            d.frame_profiles = lib.profiles;
             joined = d;
             &joined
         }
@@ -645,7 +645,7 @@ struct Parsed {
     kept: BTreeMap<String, String>,
     flips: Vec<Option<bool>>,
     /// A whole library profile given as `library`, to join the design's library with the member.
-    library: Option<Vec<solidcraft_doc::frame_library::LibraryProfile>>,
+    library: Option<super::frame_library::JoinedLibrary>,
 }
 
 fn parse_member(s: &Session, p: &Value) -> Result<Parsed> {
@@ -985,8 +985,9 @@ fn member(s: &mut Session, p: &Value) -> Result<Value> {
         o.remove("body_names");
         o.remove("names");
     }
-    if let Some(lib) = library.filter(|lib| *lib != s.doc.frame_profiles) {
-        s.doc_mut().frame_profiles = lib;
+    if let Some(lib) = library.filter(|lib| lib.profiles != s.doc.frame_profiles || !lib.materials.is_empty()) {
+        s.doc_mut().user_materials.extend(lib.materials);
+        s.doc_mut().frame_profiles = lib.profiles;
         s.doc_mut().note_library_ids();
     }
     add_feature(s, &p, kind)

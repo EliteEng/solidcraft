@@ -494,21 +494,72 @@ pub(super) fn member_profile(s: &Session, cmd: &str, key: &str) -> Result<(Membe
     Ok((MemberProfile::LibraryProfile { id: e.id.clone() }, e.name))
 }
 
+/// The design's library with a whole profile a `frame.member` call gave, and the materials the
+/// profile brings that the design hasn't got.
+pub(super) struct JoinedLibrary {
+    pub(super) profiles: Vec<LibraryProfile>,
+    pub(super) materials: Vec<solidcraft_doc::UserMaterial>,
+}
+
+/// The materials `profiles` name that the design hasn't got: those `given` with their densities,
+/// so members weigh what they should, and a warning for each that isn't given either.
+fn missing_materials<'a>(
+    s: &Session,
+    cmd: &str,
+    profiles: impl IntoIterator<Item = &'a LibraryProfile>,
+    given: &[library::LibraryMaterial],
+) -> Result<(Vec<solidcraft_doc::UserMaterial>, Vec<String>)> {
+    let mut new: Vec<solidcraft_doc::UserMaterial> = Vec::new();
+    let mut warnings = Vec::new();
+    for e in profiles {
+        let Some(name) = e.material.as_deref().map(str::trim).filter(|m| !m.is_empty()) else { continue };
+        if s.doc.material_name(name).is_some() || new.iter().any(|m| m.name.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        match given.iter().find(|m| m.name.trim().eq_ignore_ascii_case(name)) {
+            Some(m) => new.push(solidcraft_doc::UserMaterial {
+                name: m.name.trim().to_string(),
+                density: m.density_g_cm3,
+                appearance: None,
+                physical_card: None,
+                origin: None,
+            }),
+            None => warnings.push(format!(
+                "{}: its material `{name}` is in neither the design nor the library file, so its members are the default material until one of that name is made (material.create)",
+                e.name
+            )),
+        }
+    }
+    if s.doc.user_materials.len() + new.len() > solidcraft_doc::MAX_USER_MATERIALS {
+        return Err(bad(cmd, format!("a design holds at most {} materials of its own", solidcraft_doc::MAX_USER_MATERIALS)));
+    }
+    Ok((new, warnings))
+}
+
 /// A whole entry a `frame.member` call gives as `library` (a personal profile): the design's library
 /// with it added (or the same entry there reused), the member's profile and its name. The caller
 /// keeps the library once the member is made.
-pub(super) fn member_entry(s: &Session, cmd: &str, v: &Value) -> Result<(Vec<LibraryProfile>, MemberProfile, String)> {
+pub(super) fn member_entry(s: &Session, cmd: &str, v: &Value) -> Result<(JoinedLibrary, MemberProfile, String)> {
     let mut v = v.clone();
+    let mut given = None;
     if let Some(o) = v.as_object_mut() {
         o.insert("id".into(), json!(""));
+        given = o.remove("materials").filter(|m| !m.is_null());
     }
+    let given: Vec<library::LibraryMaterial> = match given {
+        Some(m) => serde_json::from_value(m).map_err(|err| bad(cmd, format!("`library`: `materials`: {err}")))?,
+        None => Vec::new(),
+    };
+    library::check_materials(&given).map_err(|err| bad(cmd, format!("`library`: {err}")))?;
     let e: LibraryProfile = serde_json::from_value(v).map_err(|err| bad(cmd, format!("`library`: {err}")))?;
     e.check().map_err(|err| bad(cmd, format!("`library`: {err}")))?;
     admit(s, cmd, &e)?;
     let mut lib = s.doc.frame_profiles.clone();
     let (id, _) = library::merge(&mut lib, s.doc.frame_profiles_issued, e).map_err(|err| bad(cmd, err.to_string()))?;
-    let name = lib.iter().find(|x| x.id == id).map(|x| x.name.clone()).unwrap_or_default();
-    Ok((lib, MemberProfile::LibraryProfile { id }, name))
+    let entry = lib.iter().find(|x| x.id == id);
+    let name = entry.map(|x| x.name.clone()).unwrap_or_default();
+    let (materials, _) = missing_materials(s, cmd, entry, &given)?;
+    Ok((JoinedLibrary { profiles: lib, materials }, MemberProfile::LibraryProfile { id }, name))
 }
 
 /// Length expressions worked out in this design, for [`LibraryProfile::resolve`] and
@@ -567,24 +618,7 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // The materials the profiles name: one the design hasn't got comes from the file, with its
     // density, so their members weigh what they should; one neither has is a warning.
-    let mut new_materials: Vec<solidcraft_doc::UserMaterial> = Vec::new();
-    let mut param_warnings = Vec::new();
-    for e in &wanted {
-        let Some(name) = e.material.as_deref().map(str::trim).filter(|m| !m.is_empty()) else { continue };
-        if s.doc.material_name(name).is_some() || new_materials.iter().any(|m| m.name.eq_ignore_ascii_case(name)) {
-            continue;
-        }
-        match file.materials.iter().find(|m| m.name.trim().eq_ignore_ascii_case(name)) {
-            Some(m) => new_materials.push(solidcraft_doc::UserMaterial { name: m.name.trim().to_string(), density: m.density_g_cm3, appearance: None, physical_card: None, origin: None }),
-            None => param_warnings.push(format!(
-                "{}: its material `{name}` is in neither the design nor the library file, so its members are the default material until one of that name is made (material.create)",
-                e.name
-            )),
-        }
-    }
-    if s.doc.user_materials.len() + new_materials.len() > solidcraft_doc::MAX_USER_MATERIALS {
-        return Err(bad(cmd, format!("a design holds at most {} materials of its own", solidcraft_doc::MAX_USER_MATERIALS)));
-    }
+    let (new_materials, param_warnings) = missing_materials(s, cmd, &wanted, &file.materials)?;
     let mut lib = s.doc.frame_profiles.clone();
     let mut profiles = Vec::new();
     for e in wanted {
@@ -641,6 +675,7 @@ fn personal_list(_s: &mut Session, p: &Value) -> Result<Value> {
         cmd,
         PersonalProfilesResult {
             profiles: Vec::new(),
+            materials: Vec::new(),
             replace: false,
             folder: None,
             folders: Vec::new(),
@@ -656,22 +691,50 @@ fn personal_add(s: &mut Session, p: &Value) -> Result<Value> {
     if !a.path_ok() {
         return Err(bad(cmd, BAD_PATH));
     }
+    let mut materials = Vec::new();
     let entries = match (&a.id, &a.path, &a.library) {
         (Some(key), None, None) => {
             let e = find(s, cmd, key)?;
             vec![e.portable(mm(s)).map_err(|err| bad(cmd, format!("{}: {err}", e.name)))?]
         }
-        (None, _, _) => library_from(cmd, &a.path, &a.library)?.profiles,
+        (None, _, _) => {
+            let file = library_from(cmd, &a.path, &a.library)?;
+            materials = file.materials;
+            file.profiles
+        }
         _ => return Err(bad(cmd, "give `id` (a profile of the design's library), `path` (a library file) or `library`, one of them")),
     };
+    // A material the design has under the same name fills in one the file doesn't give.
+    for m in library_materials(s, &entries) {
+        if !materials.iter().any(|x| x.name.trim().eq_ignore_ascii_case(&m.name)) {
+            materials.push(m);
+        }
+    }
     let folder = folder_key(cmd, a.folder)?;
-    personal_reply(cmd, &entries, a.replace.unwrap_or(false), folder)
+    personal_reply(cmd, &entries, materials, a.replace.unwrap_or(false), folder)
 }
 
 /// The profiles `add` and `save` give the app, with what the call asked for.
-fn personal_reply(cmd: &str, entries: &[LibraryProfile], replace: bool, folder: Option<String>) -> Result<Value> {
+fn personal_reply(
+    cmd: &str,
+    entries: &[LibraryProfile],
+    materials: Vec<library::LibraryMaterial>,
+    replace: bool,
+    folder: Option<String>,
+) -> Result<Value> {
     let profiles = entries.iter().map(|e| serde_json::to_value(e).map(EntryJson).map_err(|err| bad(cmd, err.to_string()))).collect::<Result<_>>()?;
-    reply(cmd, PersonalProfilesResult { profiles, replace, folder, folders: Vec::new(), skipped: Vec::new(), param_warnings: Vec::new() })
+    reply(
+        cmd,
+        PersonalProfilesResult {
+            profiles,
+            materials: materials.into_iter().map(Into::into).collect(),
+            replace,
+            folder,
+            folders: Vec::new(),
+            skipped: Vec::new(),
+            param_warnings: Vec::new(),
+        },
+    )
 }
 
 /// A `folder` as given: a path, or a number in the folder list from 1; not blank.
@@ -719,7 +782,9 @@ fn personal_save(s: &mut Session, p: &Value) -> Result<Value> {
     apply(s, cmd, &mut e, &changes)?;
     let e = e.portable(mm(s)).map_err(|err| bad(cmd, format!("{}: {err}", e.name)))?;
     let folder = folder_key(cmd, a.folder)?;
-    personal_reply(cmd, &[e], a.replace.unwrap_or(false), folder)
+    let entries = [e];
+    let materials = library_materials(s, &entries);
+    personal_reply(cmd, &entries, materials, a.replace.unwrap_or(false), folder)
 }
 
 /// `frame.personal.folders`: the folders asked for, checked; the app sets and reads them.

@@ -538,6 +538,10 @@ pub struct LibraryExportResult {
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct PersonalProfilesResult {
     pub profiles: Vec<EntryJson>,
+    /// With `frame.personal.add` and `.save`: the materials the profiles name, with their
+    /// densities, kept with them so a design they are used in weighs its members right.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub materials: Vec<LibraryMaterialOut>,
     /// With `frame.personal.add` and `.save`: personal profiles of the same names are replaced.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub replace: bool,
@@ -552,6 +556,20 @@ pub struct PersonalProfilesResult {
     pub skipped: Vec<SkippedOut>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub param_warnings: Vec<String>,
+}
+
+/// A material a library's profiles are made of.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct LibraryMaterialOut {
+    pub name: String,
+    /// Density (g/cm³).
+    pub density_g_cm3: f64,
+}
+
+impl From<solidcraft_doc::frame_library::LibraryMaterial> for LibraryMaterialOut {
+    fn from(m: solidcraft_doc::frame_library::LibraryMaterial) -> Self {
+        Self { name: m.name, density_g_cm3: m.density_g_cm3 }
+    }
 }
 
 /// What `frame.personal.remove` returns.

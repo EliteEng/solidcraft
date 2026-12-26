@@ -491,24 +491,36 @@ impl LibraryFile {
                 return Err(invalid(format!("the library file names `{}` twice", e.name)));
             }
         }
-        if file.materials.len() > crate::MAX_USER_MATERIALS {
-            return Err(invalid(format!("a library file holds at most {} materials", crate::MAX_USER_MATERIALS)));
-        }
-        let mut seen = std::collections::HashSet::new();
-        for m in &file.materials {
-            let name = m.name.trim();
-            if name.is_empty() || name.len() > MAX_LIBRARY_TEXT {
-                return Err(invalid(format!("a material's name must be 1 to {MAX_LIBRARY_TEXT} bytes")));
-            }
-            if !crate::valid_density(m.density_g_cm3) {
-                return Err(invalid(format!("material `{name}`: its density is not a usable g/cm³")));
-            }
-            if !seen.insert(name.to_lowercase()) {
-                return Err(invalid(format!("the library file names material `{name}` twice")));
-            }
-        }
+        check_materials(&file.materials)?;
         Ok(file)
     }
+
+    /// The material `profile` names, as this file defines it.
+    pub fn material_of(&self, profile: &LibraryProfile) -> Option<&LibraryMaterial> {
+        let name = profile.material.as_deref()?.trim();
+        self.materials.iter().find(|m| m.name.trim().eq_ignore_ascii_case(name))
+    }
+}
+
+/// Materials given with library profiles: named, each once, with usable densities.
+pub fn check_materials(materials: &[LibraryMaterial]) -> Result<()> {
+    if materials.len() > crate::MAX_USER_MATERIALS {
+        return Err(invalid(format!("a library file holds at most {} materials", crate::MAX_USER_MATERIALS)));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for m in materials {
+        let name = m.name.trim();
+        if name.is_empty() || name.len() > MAX_LIBRARY_TEXT {
+            return Err(invalid(format!("a material's name must be 1 to {MAX_LIBRARY_TEXT} bytes")));
+        }
+        if !crate::valid_density(m.density_g_cm3) {
+            return Err(invalid(format!("material `{name}`: its density is not a usable g/cm³")));
+        }
+        if !seen.insert(name.to_lowercase()) {
+            return Err(invalid(format!("the library file names material `{name}` twice")));
+        }
+    }
+    Ok(())
 }
 
 impl crate::Document {

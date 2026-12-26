@@ -2316,11 +2316,8 @@ fn flat_commands(app: &SolveApp, m: &Member, inputs: &[SelInput], extra: &Map<St
             p["profiles"] = json!(section.iter().map(|x| x.1).collect::<Vec<_>>());
         }
     } else if let Some(id) = &m.library {
-        // A personal profile goes whole: the member copies it into the design's library.
-        p["library"] = match crate::frame_personal::get(app, id) {
-            Some(e) if app.session.doc.library_profile(id).is_none() => crate::frame_personal::member_library(e),
-            _ => json!(id),
-        };
+        // A personal profile goes whole: the member copies it, and its material, into the design.
+        p["library"] = crate::frame_personal::member_library(app, id);
     } else {
         p["profile"] = builtin_profile(m)?;
     }

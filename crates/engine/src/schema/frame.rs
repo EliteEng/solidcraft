@@ -953,7 +953,7 @@ impl JsonSchema for LibraryKey {
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         json_schema!({"anyOf": [
             {"description": "A library profile's id (`lp1`) or name.", "type": "string", "pattern": not_blank_pattern()},
-            {"description": "A whole library profile, as frame.personal.list or a library file holds it ({name, category?, section, points?, default_point?, material?, description?, stock_length?}; any id is replaced): added to the design's library, or the same entry there is used.", "type": "object", "required": ["name", "section"]}
+            {"description": "A whole library profile, as frame.personal.list or a library file holds it ({name, category?, section, points?, default_point?, material?, description?, stock_length?, materials?: [{name, density_g_cm3}]}; any id is replaced; materials are those it names, each added to a design that hasn't got it): added to the design's library, or the same entry there is used.", "type": "object", "required": ["name", "section"]}
         ]})
     }
 }
