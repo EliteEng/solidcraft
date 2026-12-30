@@ -71,6 +71,12 @@ pub const REGISTRATIONS: &[solidcraft_ui_intent::form::registration::Definition]
     },
     || {
         Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "file.copy_with_links",
+            reason: "copies files; its window lists files and picks nothing in the viewport",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
             command: "frame.library.edit",
             reason: "changes a stored profile from its parameters",
         })
@@ -97,6 +103,12 @@ pub const REGISTRATIONS: &[solidcraft_ui_intent::form::registration::Definition]
         Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
             command: "frame.profile.points",
             reason: "only reads a profile's placement points",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "file.copy_with_links.list",
+            reason: "only reads which files the design links",
         })
     },
     || {
