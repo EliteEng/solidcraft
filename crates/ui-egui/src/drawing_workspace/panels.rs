@@ -1784,7 +1784,7 @@ fn drawing_style_fields(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing
     if let Some(name) = chosen
         && let Err(error) = app.run("drawing.set", json!({"line_group": name}))
     {
-        app.set_status(error, true);
+        super::say_refused(app, "drawing.set", &error);
     }
 
     let context = ui.ctx().clone();
@@ -1794,11 +1794,11 @@ fn drawing_style_fields(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing
     let (enter, response) = ui_kit::row(ui, tr("ui.drawing_panel.dimension_text"), |ui| ui_kit::text_field_reserving(ui, &mut text, "", 0.0));
     crate::scenario::publish_target("drawing:settings:dimension_text", response.rect);
     if enter || response.lost_focus() {
-        let mm = text.trim().trim_end_matches("mm").trim().parse::<f64>().ok();
+        let mm = typed_mm(&text);
         match mm {
             Some(mm) if mm != drawing.dimension_text_mm() => {
                 if let Err(error) = app.run("drawing.set", json!({"dimension_text_mm": mm})) {
-                    app.set_status(error, true);
+                    super::say_refused(app, "drawing.set", &error);
                 }
             }
             Some(_) => {}
@@ -1822,7 +1822,7 @@ fn drawing_style_fields(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing
     if chosen_decimals != current
         && let Err(error) = app.run("drawing.set", json!({"dimension_decimals": chosen_decimals}))
     {
-        app.set_status(error, true);
+        super::say_refused(app, "drawing.set", &error);
     }
 
     table_style_fields(app, ui, drawing, sheet);
@@ -1917,8 +1917,8 @@ fn table_style_rows(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing, ta
     let (enter, response) = ui_kit::row(ui, tr("ui.drawing_panel.table_text"), |ui| ui_kit::text_field_reserving(ui, &mut text, "", 0.0));
     crate::scenario::publish_target(&format!("drawing:{}:table_text", key.0), response.rect);
     if enter || response.lost_focus() {
-        match text.trim().trim_end_matches("mm").trim().parse::<f64>() {
-            Ok(mm) if mm > 0.0 && mm <= 50.0 => {
+        match typed_mm(&text) {
+            Some(mm) if mm > 0.0 && mm <= 50.0 => {
                 if mm != cap {
                     edits.push(json!({"cap_mm": mm, "row_height_mm": mm * 2.0}));
                 }
@@ -1952,7 +1952,7 @@ fn table_style_rows(app: &mut SolveApp, ui: &mut egui::Ui, drawing: &Drawing, ta
     for set in edits {
         for table in tables {
             if let Err(error) = app.run("drawing.table.edit", json!({"table": ids::encode(*table), "set": set})) {
-                app.set_status(error, true);
+                super::say_refused(app, "drawing.table.edit", &error);
                 return;
             }
         }
@@ -2295,6 +2295,11 @@ fn clip_to_bytes(text: &mut String, most: usize) {
     }
 }
 
+/// A text height typed, in mm, with or without its unit.
+fn typed_mm(typed: &str) -> Option<f64> {
+    ui_kit::parse_number(typed.trim().trim_end_matches("mm"))
+}
+
 /// What each number field here reads `typed` as, for `typed_number_tests`.
 #[cfg(test)]
 pub(super) fn typed_numbers(typed: &str) -> Vec<(&'static str, Option<f64>)> {
@@ -2310,6 +2315,7 @@ pub(super) fn typed_numbers(typed: &str) -> Vec<(&'static str, Option<f64>)> {
         ("picture resolution", picture_dpi(typed)),
         ("automatic marks' limit", mark_limit(typed)),
         ("tolerance", tolerance_number(typed, "mm")),
+        ("text height", typed_mm(typed)),
     ]
 }
 

@@ -88,6 +88,7 @@ const ON_THE_WINDOW: &[(&str, &str)] = &[
     ("file.apps", "asks the system, not the design"),
     ("file.slicers", "asks the system, not the design"),
     ("frame.library.list", "lists the design's frame profiles"),
+    ("frame.personal.list", "lists the profile folders, which the window holds"),
     ("frame.profile.list", "lists a catalog"),
     ("generator.list", "lists records"),
     ("library.entry.list", "lists a library"),

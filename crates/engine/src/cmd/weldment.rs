@@ -37,7 +37,7 @@ pub static COMMANDS: &[CommandSpec] = &[
         .contract(&WELD_CONTRACT)
         .output(output_schema_for::<FeatureResult>)
         .params(
-            "edges: [{body, point: [x,y,z] on an edge}] (1…1000); size: length expr (the fillet's leg); both_sides?: bool (default false); stitch_length?, stitch_pitch?: length exprs (a stitch weld: stitches from each edge's start, one every pitch while a whole one fits; default continuous). Changes no body: the weld is drawn along its edges and counts in the cut list (`welds`: length and mass per size; volume size²/2 × length welded) and its total mass. Returns the feature",
+            concat!("edges: [{body, point: [x,y,z] on an edge}] (1…1000); size: length expr (the fillet's leg); both_sides?: bool (default false); stitch_length?, stitch_pitch?: length exprs (a stitch weld: stitches from each edge's start, one every pitch while a whole one fits; default continuous). Changes no body: the weld is drawn along its edges and counts in the cut list (`welds`: length and mass per size; volume size²/2 × length welded) and its total mass.", feature_common_doc!(), ". Returns the feature"),
         ),
     CommandSpec::new("frame.export_member_step", "Export Member STEP", crate::checked!("frame.export_member_step", export_member_step))
         .at("WELDMENTS", "INSPECT")

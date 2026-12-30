@@ -922,7 +922,7 @@ fn member(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "frame.member";
     super::frame_library::take_member_entry(s, cmd, p)?;
     let Parsed { mut kind, base, default_name, kept, flips, library } = parse_member(s, p)?;
-    let FeatureKind::FrameMember { corner, .. } = kind else {
+    let FeatureKind::FrameMember { .. } = kind else {
         return Err(bad(cmd, "not a frame member feature"));
     };
     let st = s.model.state();

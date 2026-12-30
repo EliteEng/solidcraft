@@ -128,7 +128,7 @@ fn a_member_exports_as_a_dxf_of_its_top_front_and_bottom() {
     rectangle(&mut s);
     let rail = body_at(&mut s, [300.0, 20.0, 0.0]);
     run(&mut s, "solid.hole", json!({"position": [300, 0, 20], "direction": [0, 0, -1], "diameter": 10, "depth": 40}));
-    let out = s.execute("frame.export_member_dxf", &json!({"body": rail, "top": [300, 0, 20], "front": [300, -20, 0]}));
+    let out = s.execute("frame.export_member_dxf", &json!({"body": rail, "top": [250, 0, 20], "front": [250, -20, 0]}));
     let out = match out {
         Ok(v) => v,
         Err(e) => panic!("{e}"),
@@ -148,7 +148,7 @@ fn a_member_exports_as_a_dxf_of_its_top_front_and_bottom() {
     assert!(kinds.contains_key("CIRCLE") || kinds.contains_key("ARC"), "the hole is drawn as a circle: {kinds:?}");
     assert!(!kinds.contains_key("ELLIPSE") && !kinds.contains_key("SPLINE"), "lines and arcs only: {kinds:?}");
     assert!(text.contains("TOP") && text.contains("FRONT") && text.contains("BOTTOM"));
-    let e = s.execute("frame.export_member_dxf", &json!({"body": rail, "top": [300, 0, 20], "front": [300, 0, 20]})).unwrap_err().to_string();
+    let e = s.execute("frame.export_member_dxf", &json!({"body": rail, "top": [250, 0, 20], "front": [250, 0, 20]})).unwrap_err().to_string();
     assert!(e.contains("square"), "{e}");
 }
 

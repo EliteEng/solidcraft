@@ -395,8 +395,8 @@ fn tubes_in_no_plane_end_at_the_one_passing_through() {
         assert_eq!(
             p.fits,
             [
-                Fit { member: 1, at_start: true, against: vec![0], gap: None, coped: None },
-                Fit { member: 2, at_start: true, against: vec![0, 1], gap: None, coped: None }
+                Fit { member: 1, at_start: true, against: vec![0], gap: None, coped: None, square: false },
+                Fit { member: 2, at_start: true, against: vec![0, 1], gap: None, coped: None, square: false }
             ],
             "{other:?}"
         );

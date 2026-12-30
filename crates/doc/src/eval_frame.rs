@@ -2882,7 +2882,6 @@ fn placed_profile(doc: &Document, vals: &BTreeMap<String, Value>, f: &Feature, s
         turns.entry(line.clone()).or_insert((0.0, Vec2::ZERO)).0 += degrees.rem_euclid(360.0).to_radians();
     }
     let centre = frame::anchor_point(&regions, frame::Anchor::Center);
-    let origin = section.origin;
     Ok((Section { regions, description, at, turn, turns, centre, origin }, placing))
 }
 

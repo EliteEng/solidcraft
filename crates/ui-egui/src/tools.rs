@@ -119,6 +119,84 @@ pub const REGISTRATIONS: &[solidcraft_ui_intent::form::registration::Definition]
     },
     || {
         Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "drawing.cut_list",
+            reason: "puts the cut list on the sheet shown; nothing to pick",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "frame.cut_list",
+            reason: "only reads the members and returns the list",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "frame.cut_list.renumber",
+            reason: "numbers the cut list again from its parameters",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "frame.cut_list.set",
+            reason: "sets a cut list item's texts from its parameters",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "frame.library.export",
+            reason: "writes the design's profiles to the file its parameters name",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "frame.library.import",
+            reason: "reads profiles from the file its parameters name",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "frame.personal.add",
+            reason: "stores profiles in a profile folder from its parameters",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "frame.personal.export",
+            reason: "writes a stored profile to the file its parameters name",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "frame.personal.folders",
+            reason: "sets the profile folders from its parameters",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "frame.personal.list",
+            reason: "only reads the profile folders",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "frame.personal.remove",
+            reason: "removes a stored profile named by its parameters",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "material.default",
+            reason: "sets the design's default material from its parameters",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "view.lock_toolbar",
+            reason: "switches the toolbar lock on or off",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
             command: "frame.profile.points",
             reason: "only reads a profile's placement points",
         })

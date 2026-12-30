@@ -297,6 +297,7 @@ fn sets_a_preference(id: &str) -> bool {
             | "view.history_layout"
             | "view.isolate_others"
             | "view.layout"
+            | "view.lock_toolbar"
             | "view.navigator"
             | "view.origin_axes_across_view"
             | "view.quick_measure"

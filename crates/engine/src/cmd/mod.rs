@@ -1101,7 +1101,6 @@ fn gather_command_specs() -> Vec<&'static CommandSpec> {
     v.extend(frame_end_plate::COMMANDS.iter());
     v.extend(frame_gusset::COMMANDS.iter());
     v.extend(frame_joint_plate::COMMANDS.iter());
-    v.extend(frame_library::COMMANDS.iter());
     v.extend(frame_rotate_member::COMMANDS.iter());
     v.extend(weld::COMMANDS.iter());
     v.extend(weldment::COMMANDS.iter());

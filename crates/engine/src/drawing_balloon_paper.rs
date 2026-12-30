@@ -18,7 +18,7 @@ use solidcraft_geom::prelude::*;
 use solidcraft_kernel::api::record::{Loop2, Vec2};
 use solidcraft_sketch::{PaperFonts, TextStyle};
 
-use crate::drawing_dimension_paper::{GAP_MM, Layout, LineRole, OnPaper, TEXT_MM, Text, placed, terminator, text_box};
+use crate::drawing_dimension_paper::{GAP_MM, Layout, LineRole, OnPaper, Text, placed, terminator, text_box};
 
 /// A balloon's radius, or more when its number needs it.
 const RADIUS_MM: f64 = 5.0;
