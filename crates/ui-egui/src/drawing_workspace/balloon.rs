@@ -194,7 +194,7 @@ fn place(app: &mut SolveApp, draft: Draft, point: Vec2) {
         params["parts_list"] = json!(ids::encode(table));
     }
     if let Err(error) = app.run("drawing.balloon.add", params) {
-        app.set_status(error, true);
+        super::say_refused(app, "drawing.balloon.add", &error);
     }
 }
 
@@ -211,11 +211,12 @@ fn choices(drawing: &Drawing) -> Vec<Choice> {
         let count = if cut { &mut cuts } else { &mut parts };
         *count += 1;
         let number = count.to_string();
-        let sheet = drawing.sheets.iter().find(|sheet| sheet.id == table.sheet).map_or("", |sheet| sheet.name.as_str());
+        let sheet =
+            drawing.sheets.iter().find(|sheet| sheet.id == table.sheet).map(|sheet| crate::i18n::tr_sheet_name(&sheet.name)).unwrap_or_default();
         let label = if cut {
-            tr!("ui.drawing_balloon.cut_list", number = number.as_str(), sheet = sheet)
+            tr!("ui.drawing_balloon.cut_list", number = number.as_str(), sheet = &sheet)
         } else {
-            tr!("ui.drawing_balloon.parts_list", number = number.as_str(), sheet = sheet)
+            tr!("ui.drawing_balloon.parts_list", number = number.as_str(), sheet = &sheet)
         };
         Some(Choice { id: table.id, cut, label })
     };
@@ -281,7 +282,7 @@ pub(super) fn editor(app: &mut SolveApp, ctx: &egui::Context, selected: u64) {
             close_panel(app);
         }
         Ok(_) => {}
-        Err(error) => app.set_status(error, true),
+        Err(error) => super::say_refused(app, "drawing.balloon.edit", &error),
     }
 }
 

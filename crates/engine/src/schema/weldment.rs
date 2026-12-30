@@ -7,7 +7,7 @@ use serde::Deserialize;
 /// The call's parameters read as `T`, with the contract's message on the key that is wrong.
 pub fn typed<T: serde::de::DeserializeOwned>(cmd: &str, p: &serde_json::Value) -> crate::Result<T> {
     let v = if p.is_null() { serde_json::Value::Object(Default::default()) } else { p.clone() };
-    serde_path_to_error::deserialize(&v).map_err(|e| crate::params::bad(cmd, super::check::located(&e)))
+    super::path_de::deserialize_value(&v).map_err(|e| crate::params::bad(cmd, super::check::located(&e)))
 }
 
 use super::types::{FeatureCommon, LengthExpr, feature_common};

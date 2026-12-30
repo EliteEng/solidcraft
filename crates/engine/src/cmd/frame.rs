@@ -29,9 +29,9 @@ use crate::params::{bad, bool_, expr, num, str_, string_list, vec2};
 use crate::schema::features::FeatureResult;
 use crate::schema::frame::{
     CORNER_ENTRY, CopeDxfParams, CopeDxfResult, CopeParams, CreatedIds, FrameMemberParams, MemberFeatureDeleted, MultiTrimParams,
-    ProfileInsertParams, ProfileInsertResult, ProfileKindInfo, ProfileListParams, ProfileListResult, ProfileOut, ProfilePropertiesParams,
-    ProfilePropertiesResult, ProfileSection, RemoveMemberParams, RemoveMemberResult, SizeFamilyInfo, TRIM_KIND, TrimParams, UP_MESSAGE, corner_entry,
-    removed_members, trim_kind, trim_members,
+    ProfileFileInspectParams, ProfileFileInspectResult, ProfileInsertParams, ProfileInsertResult, ProfileKindInfo, ProfileListParams,
+    ProfileListResult, ProfileOut, ProfilePropertiesParams, ProfilePropertiesResult, ProfileSection, RemoveMemberParams, RemoveMemberResult,
+    SizeFamilyInfo, TRIM_KIND, TrimParams, UP_MESSAGE, corner_entry, removed_members, trim_kind, trim_members,
 };
 use crate::schema::frame_plate::{BoltPattern, PlateOutline, PlateParams};
 use crate::schema::{TypedContract, output_schema_for};
@@ -56,6 +56,7 @@ const PROPERTIES_CONTRACT: TypedContract<ProfilePropertiesParams> = TypedContrac
 const INSERT_CONTRACT: TypedContract<ProfileInsertParams> = TypedContract::new();
 const REMOVE_CONTRACT: TypedContract<RemoveMemberParams> = TypedContract::new();
 const MULTI_TRIM_CONTRACT: TypedContract<MultiTrimParams> = TypedContract::new();
+const PROFILE_FILE_INSPECT_CONTRACT: TypedContract<ProfileFileInspectParams> = TypedContract::new();
 
 /// The profile parameter, as every frame command documents it.
 macro_rules! profile_doc {
@@ -87,13 +88,13 @@ pub static COMMANDS: &[CommandSpec] = &[
         "sketch?: the frame sketch (id or name; 2D or 3D); lines?: [curve ids] (one member each; default: every straight line drawn in the sketch: not construction, not projected or otherwise linked, not of no length); pairs?: [{a, b}] (one straight member from point a to point b each, after the lines' members, found again whenever the design changes; a and b are point references: {vertex: [x,y,z]}, {sketch, point} (a 3D sketch node as `wire:index`), {construct_point: name}, a snap point or the origin, as saved ({type, …}) too; typed coordinates are not points here; each pair is named pair1, pair2… and a pair's id is never given again; Edit Feature gives back the pairs it keeps with their `id` and `next_pair`, and an `id` without `next_pair` is refused); give `sketch`, `pairs` or both; ",
         "continuous?: bool (default false; one member along explicitly selected lines and circular arcs in connected tangent path order, curves reversed as needed, stable member id `$path`; corner None only, without overrides, Fit Ends, Coped, Flip, gap or point pairs); ",
         profile_doc!(),
-        " | profile_sketch: a sketch whose profile is the section, in its own x and y around its origin, with profiles?: picks as solid.extrude takes them (default: its material, nested loops alternating, so two circles make a tube) | library: a profile of the design's profile library, by id or name (frame.library.list; editing it changes the members); anchor?: origin|center|centroid|top_left|top|top_right|left|right|bottom_left|bottom|bottom_right (the profile point that sits on each line, default origin); offset?: [a,b] (how far the profile is moved from its anchor, in mm along its own axes as drawn; measured from the anchor again when the profile size changes; not with locate); point?: a placement point by name, used instead of locate and anchor (frame.profile.points lists a profile's: an angle's heel_inside, a channel's web_back…); what sits on the line: point, else locate, else an anchor other than origin, else a library profile's default point, else the origin; locate?: [x,y] (the profile point that sits on each line, in mm from the profile's own origin: a bar's or an angle's bottom-left corner, a channel's web back at mid-height, the centre of other profiles; takes precedence over `anchor` and keeps the member attached at that point when the profile size changes); corner?: auto|none|mitre|butt (how members ending at one point are cut; default none); flip?: bool (a butt's other member runs through); fit_ends?: bool (fit free ends to earlier Frame Members' tubes; default false); coped?: bool (cut every butt joint to the other tube's real shape, radii kept: butts, ends on a tube's middle, crossings, overlaps and fitted ends, mitres left as they are; not under none; default false; an older `coped_butt`, the frame's or an override's, reads as butt with coped); corners?: [{members: [2 to 1000 line or pair ids, or {line}], kind: auto|none|mitre|butt, gap?: length expr}] (that corner's, crossing's or overlap's own type, and its own weld gap; the members in order: the first runs through a butt, or stays whole at a crossing or overlap, and of three or more the first two make the corner; an older script's `corner` reads as `kind`, and its `flip` is saved as the order today's rules give with the first two swapped; an overlap takes no gap); gap?: length expr (the weld gap at every welded end, 0…1000 mm, default 0: each mitre plane half of it back, a butting or fitted end, a crossing's pieces' included, that far off the member it meets; through members keep their length, overlaps are notched without it); angle?: angle expr (the profile turned about the line; default 0: its y as near world up as the line allows, a vertical member's x along world X; under lined_up, as Auto lines it up); lined_up?: bool (default true: under mitre, butt and coped, as under auto, the sections line up round the frame: a member in the sketch's plane takes the sketch's normal as up and runs round the outline, so one profile faces the same way all round, its upright members included; false: each member turned on its own as the angle describes, an older frame's way, which editing it keeps); up?: X|-X|Y|-Y|Z|-Z (the world axis that is up for the profile, default Z; a part drawn with Y up takes Y, so its members need no angle and lines along Y are its vertical members, their x along world X, or world Y when X is up); mirror?: bool (the profile mirrored across its y axis); name?; body_name? (what the members are named after, then numbered: `Rail`, `Rail (2)`…; default the size's name, `RSC 203x89`, the profile's description, `Rect Tube 40x40x3`, or the profile sketch's name); names?: {line or pair id: name} (names to keep, as Edit Feature keeps them); turns?: {line or pair id: degrees} (each straight member's own turn about its line, about the centre of the profile's box as Rotate Member turns it, so it stays where it is; `angle` turns the group about the anchor instead; the orientations add; its corners and fits and later features meet it turned; a number within ±3600, a whole turn is none; refused on an arc or a continuous member other than one straight line: not supported yet, as for Rotate Member). One body per line or pair, from its start to its end; each member keeps its name when other lines or pairs are added or deleted. Returns the feature and the bodies it made"
+        " | profile_sketch: a sketch whose profile is the section, in its own x and y around its origin, with profiles?: picks as solid.extrude takes them (default: its material, nested loops alternating, so two circles make a tube) | library: a profile of the design's profile library, by id or name (frame.library.list; editing it changes the members), or a library entry id `<library id>/<entry id>` (library.entry.list), copied into the design's library once; anchor?: origin|center|centroid|top_left|top|top_right|left|right|bottom_left|bottom|bottom_right (the profile point that sits on each line, default origin); locate?: [x,y] (the profile point that sits on each line, in mm from the profile's own origin: a bar's or an angle's bottom-left corner, a channel's web back at mid-height, the centre of other profiles; takes precedence over `anchor` and keeps the member attached at that point when the profile size changes); offset?: [a,b] (how far the profile is moved from its anchor, in mm along its own axes as drawn; measured from the anchor again when the profile size changes; not with locate); point?: a placement point by name, used instead of locate, offset and anchor (frame.profile.points lists a profile's: an angle's heel_inside, a channel's web_back…); what sits on the line: point, else locate, else the offset from the anchor, else an anchor other than origin, else a library profile's default point, else the origin; corner?: auto|none|mitre|butt (how members ending at one point are cut; default none); flip?: bool (a butt's other member runs through); fit_ends?: bool (fit free ends to earlier Frame Members' tubes; default false); coped?: bool (cut every butt joint to the other tube's real shape, radii kept: butts, ends on a tube's middle, crossings, overlaps and fitted ends, mitres left as they are; not under none; default false; an older `coped_butt`, the frame's or an override's, reads as butt with coped); corners?: [{members: [2 to 1000 line or pair ids, or {line}], kind: auto|none|mitre|butt, gap?: length expr}] (that corner's, crossing's or overlap's own type, and its own weld gap; the members in order: the first runs through a butt, or stays whole at a crossing or overlap, and of three or more the first two make the corner; an older script's `corner` reads as `kind`, and its `flip` is saved as the order today's rules give with the first two swapped; an overlap takes no gap); gap?: length expr (the weld gap at every welded end, 0…1000 mm, default 0: each mitre plane half of it back, a butting or fitted end, a crossing's pieces' included, that far off the member it meets; through members keep their length, overlaps are notched without it); angle?: angle expr (the profile turned about the line; default 0: its y as near world up as the line allows, a vertical member's x along world X); up?: X|-X|Y|-Y|Z|-Z (the world axis that is up for the profile, default Z; a part drawn with Y up takes Y, so its members need no angle and lines along Y are its vertical members, their x along world X, or world Y when X is up); mirror?: bool (the profile mirrored across its y axis); name?; body_name? (what the members are named after, then numbered: `Rail`, `Rail (2)`…; default the size's name, `RSC 203x89`, the profile's description, `Rect Tube 40x40x3`, or the profile sketch's name); names?: {line or pair id: name} (names to keep, as Edit Feature keeps them); turns?: {line or pair id: degrees} (each straight member's own turn about its line, about the centre of the profile's box as Rotate Member turns it, so it stays where it is; `angle` turns the group about the anchor instead; the orientations add; its corners and fits and later features meet it turned; a number within ±3600, a whole turn is none; refused on an arc or a continuous member other than one straight line: not supported yet, as for Rotate Member). One body per line or pair, from its start to its end; each member keeps its name when other lines or pairs are added or deleted. Returns the feature and the bodies it made"
     )),
     CommandSpec::new("frame.trim", "Trim/Extend", crate::checked!("frame.trim", trim)).contract(&TRIM_CONTRACT).output(output_schema_for::<FeatureResult>).at("WELDMENTS", "MODIFY").icon("frame_trim").enabled(not_in_sketch).params(concat!(
         "members: [member…] (the members to trim or extend: each a member's body name, or {feature: the frame member feature (name or id), line: its line's id}); ",
-        "to: [target…] (or one target: what each member's end is trimmed or extended to: a member (its body name, or {member, side?: right|left|top|bottom of its profile; default the side the trimmed member meets}): a butt joint against that side, worked out from its line and profile so it follows edits; or {plane: XY|XZ|YZ|a construction plane|{origin, normal}|{face: [x,y,z]} a planar face}, or {plane_ref} a plane as the design saves it, as Edit Feature keeps it; or {point: a point reference as `construct` reads it: {vertex: [x,y,z]}, {sketch, point}, {construct_point: name}, the origin…}: the end cut square to the member through the point; or {line: a line reference: {edge: [x,y,z]}, {sketch, curve} a sketch line, {axis: name}…}: the end cut in the plane through the line nearest square to the member, a line along the member refused; or {surface: a face reference, {face: [x,y,z]}}: the end run on past the face and cut by its surface (extended), flat or curved; or {body: a body's name, a member's too}: the end run on past the body and coped to its real shape (a solid cut out of the member, a surface body cutting it); a surface or body must cut across the member's whole section, the piece holding the member's middle is kept, takes no gap, and a member coped so reads as changed after; points and lines as saved ({type, …}) too, as Edit Feature keeps them); ",
+        "to: [target…] (or one target: what each member's end is trimmed or extended to: a member (its body name, or {member, side?: right|left|top|bottom of its profile; default the side the trimmed member meets}): a butt joint against that side, worked out from its line and profile so it follows edits; or {plane: XY|XZ|YZ|a construction plane|{origin, normal}|{face: [x,y,z]} a planar face}, or {plane_ref} a plane as the design saves it, as Edit Feature keeps it; or {point: a point reference as `construct` reads it: {vertex: [x,y,z]}, {sketch, point}, {construct_point: name}, the origin…}: the end cut square to the member through the point; or {line: a line reference: {edge: [x,y,z]}, {sketch, curve} a sketch line, {axis: name}…}: the end cut in the plane through the line nearest square to the member, a line along the member refused; or {surface: a face reference, {face: [x,y,z]}}: the end run on past the face and cut by its surface (extended), flat or curved; or {body: a body's name, a member's too}: the end run on past the body and coped to its real shape (a solid cut out of the member, a surface body cutting it); a surface or single body must cut across the member's whole section, the piece holding the member's middle is kept, and a member coped so reads as changed after; points and lines as saved ({type, …}) too, as Edit Feature keeps them); ",
         "end?: auto|start|end (which end of each member moves; default auto: for each target the end nearer it); gap?: length expr (the weld gap between each end and its target, default 0, at most 1 m). ",
-        "Each member's end that meets a target is rebuilt flat against it (a slanted face cuts it at a slant); a member keeps its body and name. Members changed by later features are refused as members or member targets; use a planar face target for a modified body. Every member must meet a target, and two targets may not move the same end",
+        "The end meeting a target is rebuilt against it. A member keeps its body and name. Members changed by later features are refused as members or member targets; use a planar face target for a modified body. Every member must meet a target. Touching rails can shape one end together. A common plane gives one cut. A split pipe can give one continuous cylindrical seat inside its width. Other round rails use supporting planes. A corner without a clean seat is refused. A member fitted to rails can be trimmed again. A free-form cope to a body or surface counts as a change. Separate targets must give compatible cuts. Unused targets give a warning",
         feature_common_doc!(),
         ". Returns the feature and the bodies it changed"
     )),
@@ -111,6 +112,13 @@ pub static COMMANDS: &[CommandSpec] = &[
         .contract(&LIST_CONTRACT)
         .output(output_schema_for::<ProfileListResult>)
         .params("family?: RSC|PFC|RSA|SHS|RHS|CHS (list only that family's sizes). Returns kinds: [{kind, label, required, optional, example}]: the built-in profiles, each SolidCraft's own parametric definition; and sizes: [{family, kind, standard, source, names, additional?}]: the standard steel sizes by name, each family with the published table its dimensions come from (frame.profile.properties with {profile: {size}} gives a size's dimensions and section)"),
+    CommandSpec::new("frame.profile_file.inspect", "Inspect Profile File", crate::checked!("frame.profile_file.inspect", super::frame_profile_file::inspect_command))
+        .icon("import")
+        .noundo()
+        .doc_only()
+        .contract(&PROFILE_FILE_INSPECT_CONTRACT)
+        .output(output_schema_for::<ProfileFileInspectResult>)
+        .params("path? | text?: a DXF drawing or SolidCraft design/part file (.dxf, .sc, .scprt, .scasm, .solidcraft, .json); file_name?: display name when giving text; format?: dxf|solidcraft; units?: file|mm|in|cm (DXF unit mode, default file); layers?: [layer names] (DXF layer filter). Returns file_name, format, detected_unit_mm, layers, and sketches with their selectable enclosed areas (index, area, width, height, min, max, holes, depth). Does not modify the design."),
     CommandSpec::new("frame.profile.properties", "Profile Properties", crate::checked!("frame.profile.properties", properties))
         .icon("measure")
         .noundo()
@@ -516,6 +524,19 @@ fn placed_from(cmd: &str, p: &Value, at: &str) -> Result<(Option<[f64; 2]>, Opti
     Ok((locate, offset))
 }
 
+/// The placement point `p` names as `point`; `at` names the group in errors.
+fn point_name(cmd: &str, p: &Value, at: &str) -> Result<Option<String>> {
+    match p.get("point") {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v
+            .as_str()
+            .map(str::trim)
+            .filter(|n| !n.is_empty() && n.len() <= solidcraft_doc::frame_library::MAX_LIBRARY_NAME)
+            .map(|n| Some(n.to_string()))
+            .ok_or_else(|| bad(cmd, format!("{at}`point` must be a placement point's name (frame.profile.points lists them)"))),
+    }
+}
+
 /// One group of members as `p` (the command's parameters, or one of its `groups`) gives it; `at`
 /// names the group in errors, and a group of several must list its lines.
 fn member_group(s: &Session, cmd: &str, p: &Value, at: &str, several: bool) -> Result<MemberGroup> {
@@ -569,16 +590,7 @@ fn member_group(s: &Session, cmd: &str, p: &Value, at: &str, several: bool) -> R
         None | Some(Value::Null) => false,
         Some(_) => bool_(p, "mirror").ok_or_else(|| bad(cmd, format!("{at}`mirror` must be true or false")))?,
     };
-    let point = match p.get("point") {
-        None | Some(Value::Null) => None,
-        Some(v) => Some(
-            v.as_str()
-                .map(str::trim)
-                .filter(|n| !n.is_empty() && n.len() <= solidcraft_doc::frame_library::MAX_LIBRARY_NAME)
-                .ok_or_else(|| bad(cmd, format!("{at}`point` must be a placement point's name (frame.profile.points lists them)")))?
-                .to_string(),
-        ),
-    };
+    let point = point_name(cmd, p, at)?;
     Ok(MemberGroup { lines, anchor, locate, offset, point, angle, mirror, body_name })
 }
 
@@ -713,15 +725,16 @@ fn parse_member(s: &Session, p: &Value) -> Result<Parsed> {
     if body_name.as_deref().is_some_and(super::browser::body_name_has_control) {
         return Err(bad(cmd, "`body_name` must not contain line breaks or other control characters"));
     }
-    // A whole library profile given as `library` joins the design's library with the member.
     let mut library = None;
-    let (profile, default_name) = match (p.get("profile"), p.get("profile_sketch"), p.get("library")) {
-        (None, None, Some(v)) if v.is_object() => {
+    let (profile, default_name) = match (p.get("profile"), p.get("profile_sketch"), p.get("profile_file"), p.get("profile_custom"), p.get("library"))
+    {
+        // A whole library profile (a personal one) joins the design's library with the member.
+        (None, None, None, None, Some(v)) if v.is_object() => {
             let (lib, profile, name) = super::frame_library::member_entry(s, cmd, v)?;
             library = Some(lib);
             (profile, name)
         }
-        (None, None, Some(v)) => {
+        (None, None, None, None, Some(v)) => {
             let key = v
                 .as_str()
                 .map(str::trim)
@@ -729,14 +742,14 @@ fn parse_member(s: &Session, p: &Value) -> Result<Parsed> {
                 .ok_or_else(|| bad(cmd, "`library` must be a library profile's id or name, or a whole library profile"))?;
             super::frame_library::member_profile(s, cmd, key)?
         }
-        (Some(_), None, None) => {
+        (Some(_), None, None, None, None) => {
             let spec = profile_spec(cmd, p)?;
             let pr = resolve(s, cmd, &spec)?;
             pr.region().map_err(|e| bad(cmd, e.to_string()))?;
             let name = spec.size.clone().unwrap_or_else(|| pr.description());
             (MemberProfile::Library { profile: spec }, name)
         }
-        (None, Some(v), None) => {
+        (None, Some(v), None, None, None) => {
             let id = sketch_id(s, Some(v), cmd, "profile_sketch")?;
             if Some(id) == path_sketch {
                 return Err(bad(cmd, "the profile sketch must not be the frame sketch"));
@@ -744,8 +757,13 @@ fn parse_member(s: &Session, p: &Value) -> Result<Parsed> {
             let name = s.doc.feature(id).map(|f| f.name.clone()).unwrap_or_else(|| "Member".into());
             (MemberProfile::Sketch { sketch: SketchId(id), profiles: super::feature_sketch_profiles(s, p, id, cmd)? }, name)
         }
+        (None, None, Some(v), None, None) => super::frame_profile_file::profile_from_file_param(cmd, v)?,
+        (None, None, None, Some(v), None) => super::frame_profile_file::profile_from_custom_param(cmd, v)?,
         _ => {
-            return Err(bad(cmd, "give `profile` (a built-in profile), `profile_sketch` (a sketch) or `library` (a library profile), one of them"));
+            return Err(bad(
+                cmd,
+                "give `profile` (a built-in profile), `profile_sketch` (a sketch), `profile_file` (a DXF or SolidCraft file), `profile_custom` or `library` (a library profile), one of them",
+            ));
         }
     };
     let anchor: Anchor = match p.get("anchor") {
@@ -755,16 +773,7 @@ fn parse_member(s: &Session, p: &Value) -> Result<Parsed> {
         })?,
     };
     let (locate, offset) = placed_from(cmd, p, "")?;
-    let point = match p.get("point") {
-        None | Some(Value::Null) => None,
-        Some(v) => Some(
-            v.as_str()
-                .map(str::trim)
-                .filter(|n| !n.is_empty() && n.len() <= solidcraft_doc::frame_library::MAX_LIBRARY_NAME)
-                .ok_or_else(|| bad(cmd, "`point` must be a placement point's name (frame.profile.points lists them)"))?
-                .to_string(),
-        ),
-    };
+    let point = point_name(cmd, p, "")?;
     let mut corner: CornerType = match p.get("corner") {
         None | Some(Value::Null) => CornerType::None,
         Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(cmd, "`corner` must be auto, none, mitre or butt"))?,
@@ -910,8 +919,9 @@ fn parse_member(s: &Session, p: &Value) -> Result<Parsed> {
 
 fn member(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "frame.member";
+    super::frame_library::take_member_entry(s, cmd, p)?;
     let Parsed { mut kind, base, default_name, kept, flips, library } = parse_member(s, p)?;
-    let FeatureKind::FrameMember { .. } = kind else {
+    let FeatureKind::FrameMember { corner, .. } = kind else {
         return Err(bad(cmd, "not a frame member feature"));
     };
     let st = s.model.state();

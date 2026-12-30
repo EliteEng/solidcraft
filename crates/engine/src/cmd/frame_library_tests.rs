@@ -556,3 +556,87 @@ fn members_are_their_library_profiles_material() {
     let bad = json!({"format": "solidcraft-frame-profiles/1", "profiles": file["profiles"], "materials": [{"name": grade, "density_g_cm3": -1.0}]});
     refused(&mut t, "frame.library.import", json!({"library": bad}), "density");
 }
+
+/// A profile kept in a library place (`profiles/`) builds members once named by its entry id: the
+/// design takes its own copy, with the entry and revision it came from, and keeps building from that
+/// copy when the library changes. Undo takes the copy back out with the member.
+#[test]
+fn a_library_place_profile_is_copied_into_the_design_and_builds_members() {
+    use solidcraft_io::library::{Libraries, Place, PlaceRow, Scanned, scan};
+    use std::sync::Arc;
+    let folder = solidcraft_io::vfs::temp_dir().join(format!("sc-profile-place-{}", std::process::id())).to_string_lossy().into_owned();
+    let _ = std::fs::remove_dir_all(&folder);
+    let rows = vec![PlaceRow { place: Place::Folder(folder.clone()), read_only: false }];
+    let scans: Vec<Arc<Scanned>> = rows.iter().map(|r| Arc::new(scan(&r.place))).collect();
+    let mut s = Session { libraries: Arc::new(Libraries::new(Arc::new(scan(&Place::BuiltIn)), None, rows, &scans, &[])), ..Default::default() };
+    run(&mut s, "library.create", json!({"place": folder, "name": "Shop"}));
+    let shs = |w: f64| {
+        json!({"kind": "profile", "value": {"name": "SHS 40x40x3", "category": ["Steel", "SHS"],
+            "section": {"source": "built_in", "profile": sharp_tube(w, 3.0)}, "default_point": "center"}})
+    };
+    let added = run(&mut s, "library.entry.add", json!({"library": "user.shop", "definition": shs(40.0)}));
+    let entry = added["entry"].as_str().unwrap().to_string();
+    assert!(entry.starts_with("user.shop/profile-"), "{added}");
+    assert_eq!(added["file"], "profiles/SHS 40x40x3.json", "{added}");
+    let listed = run(&mut s, "library.entry.list", json!({"library": "user.shop"}));
+    assert_eq!((&listed["entries"][0]["kind"], &listed["entries"][0]["name"]), (&json!("profile"), &json!("SHS 40x40x3")), "{listed}");
+
+    // A design parameter has no place in a library: its sizes are numbers.
+    let with_param = json!({"kind": "profile", "value": {"name": "SHS P", "section": {"source": "built_in", "profile": {"kind": "rect_tube", "width": "W", "height": 40, "wall": 3, "outer_radius": 0}}}});
+    refused(&mut s, "library.entry.add", json!({"library": "user.shop", "definition": with_param}), "design parameter `W`");
+
+    rail(&mut s);
+    run(&mut s, "frame.member", json!({"sketch": "Rail", "library": entry}));
+    assert!(rel(total_volume(&mut s), sharp_area(40.0, 3.0) * 1000.0) < 1e-9, "{}", total_volume(&mut s));
+    let copies = run(&mut s, "frame.library.list", json!({}));
+    assert_eq!(copies["profiles"].as_array().map(Vec::len), Some(1), "{copies}");
+    let copy = &s.doc.frame_profiles[0];
+    let origin = copy.origin.clone().unwrap();
+    assert_eq!((origin.entry(), origin.revision()), (entry.as_str(), added["revision"].as_str().unwrap()));
+    let status = |s: &mut Session| run(s, "library.entry.status", json!({}))["copies"].clone();
+    assert_eq!((&status(&mut s)[0]["kind"], &status(&mut s)[0]["state"]), (&json!("profile"), &json!("up_to_date")));
+    // The default point the entry names puts the tube's centre on the line.
+    let (_, _, min, max) = bodies(&mut s)[0].clone();
+    assert!(near3(min, [0.0, -20.0, -20.0]) && near3(max, [1000.0, 20.0, 20.0]), "{min:?} {max:?}");
+
+    // The library changes; the design keeps its copy, and a second member reuses it.
+    run(&mut s, "library.entry.edit", json!({"entry": entry, "revision": added["revision"], "definition": shs(50.0)}));
+    run(&mut s, "frame.member", json!({"sketch": "Rail", "library": entry}));
+    assert_eq!(s.doc.frame_profiles.len(), 1, "one copy per entry");
+    assert!(rel(total_volume(&mut s), sharp_area(40.0, 3.0) * 2000.0) < 1e-9, "the design builds from its copy");
+
+    // Taking the newer revision is a step of its own: both members are rebuilt, and undo goes back.
+    assert_eq!(status(&mut s)[0]["state"], "out_of_date");
+    let updated = run(&mut s, "library.entry.update", json!({"profiles": ["SHS 40x40x3"]}));
+    assert_eq!((&updated["copies"][0]["kind"], &updated["copies"][0]["updated"]), (&json!("profile"), &json!(true)), "{updated}");
+    assert_eq!(status(&mut s)[0]["state"], "up_to_date");
+    assert!(rel(total_volume(&mut s), sharp_area(50.0, 3.0) * 2000.0) < 1e-9, "{}", total_volume(&mut s));
+    run(&mut s, "edit.undo", json!({}));
+    assert!(rel(total_volume(&mut s), sharp_area(40.0, 3.0) * 2000.0) < 1e-9, "{}", total_volume(&mut s));
+
+    // A copy changed in the design is replaced only when told to.
+    run(&mut s, "frame.library.edit", json!({"id": "SHS 40x40x3", "profile": sharp_tube(45.0, 3.0)}));
+    assert_eq!(status(&mut s)[0]["changed_here_too"], true);
+    refused(&mut s, "library.entry.update", json!({"all": true}), "changed in this design");
+    run(&mut s, "edit.undo", json!({}));
+
+    run(&mut s, "edit.undo", json!({}));
+    run(&mut s, "edit.undo", json!({}));
+    assert!(s.doc.frame_profiles.is_empty(), "undo takes the copy out with the member");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Worked by hand: 2 in is 50.8 mm. A bare size given to a command is in the design's units, as
+/// `frame.member` reads it, and the member is built at the size the library reports.
+#[test]
+fn a_bare_library_size_is_in_the_design_units() {
+    let mut s = Session::default();
+    rail(&mut s);
+    run(&mut s, "document.units", json!({"units": "in"}));
+    run(&mut s, "frame.library.add", json!({"name": "Two inch", "stock_length": "240", "profile": {"kind": "bar", "width": "2", "height": "1"}}));
+    let listed = run(&mut s, "frame.library.list", json!({}));
+    assert!(rel(f(&listed["profiles"][0]["area"]), 50.8 * 25.4) < 1e-9, "{listed}");
+    assert!(rel(f(&listed["profiles"][0]["stock_length_mm"]), 6096.0) < 1e-9, "{listed}");
+    run(&mut s, "frame.member", json!({"sketch": "Rail", "library": "Two inch"}));
+    assert!(rel(total_volume(&mut s), 50.8 * 25.4 * 1000.0) < 1e-9, "{}", total_volume(&mut s));
+}

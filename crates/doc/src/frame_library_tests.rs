@@ -32,6 +32,7 @@ fn entry(section: LibrarySection) -> LibraryProfile {
         material: None,
         description: None,
         stock_length: None,
+        origin: None,
     }
 }
 
@@ -276,4 +277,26 @@ fn library_files_check_their_format_names_and_entries() {
     refused(bad, "without spaces");
     let many = serde_json::json!({"format": LIBRARY_FILE_FORMAT, "profiles": vec![serde_json::Value::Null; MAX_LIBRARY_PROFILES + 1]});
     refused(many, "at most 1000");
+}
+
+/// A library refuses a profile no member could be made from, as adding it to a design does.
+#[test]
+fn a_library_entry_no_member_can_be_made_from_is_refused() {
+    let tube = |wall: &str| LibraryProfile {
+        id: String::new(),
+        ..entry(LibrarySection::BuiltIn { profile: spec(serde_json::json!({"kind": "rect_tube", "width": 40, "height": 40, "wall": wall})) })
+    };
+    let refused = |e: LibraryProfile, want: &str| {
+        let err = e.check_library_entry().unwrap_err().to_string();
+        assert!(err.contains(want), "{err} (wanted {want})");
+    };
+    tube("3 mm").check_library_entry().unwrap();
+    LibraryProfile { default_point: Some("inner_top".into()), stock_length: Some("8 m".into()), ..tube("3") }.check_library_entry().unwrap();
+    // Twice the wall is more than the tube is wide.
+    refused(tube("25 mm"), "wall");
+    refused(LibraryProfile { default_point: Some("heel".into()), ..tube("3") }, "no placement point `heel`");
+    refused(LibraryProfile { stock_length: Some("0 mm".into()), ..tube("3") }, "stock_length");
+    let bar = profile(serde_json::json!({"kind": "bar", "width": 20, "height": 10})).region().unwrap();
+    let pieces = LibrarySection::Drawn { regions: vec![bar.clone(), bar] };
+    refused(LibraryProfile { id: String::new(), ..entry(pieces) }, "2 separate pieces");
 }

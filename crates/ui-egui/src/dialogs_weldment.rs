@@ -295,14 +295,14 @@ pub(crate) fn export_stem(app: &SolveApp, part: &str) -> String {
         .filter(|s| !s.trim().is_empty())
         .collect::<Vec<_>>()
         .join("_");
-    let names = crate::export_name::Names {
+    let names = solidcraft_engine::export_name::Names {
         design: &app.session.doc.name,
         body: Some(&named),
         component: None,
         source: None,
         metadata: &app.session.doc.metadata,
     };
-    let safe = crate::export_name::stem("{body}", &names, "member");
+    let safe = solidcraft_engine::export_name::stem("{body}", &names, "member");
     if app.preferences.export_name.trim().is_empty() { safe } else { crate::export_name::offered(app, Some(part), &safe) }
 }
 

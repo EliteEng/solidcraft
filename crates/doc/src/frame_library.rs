@@ -47,8 +47,8 @@ pub const COMMON_POINTS: &[&str] =
 /// One profile of the library.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LibraryProfile {
-    /// Never reused in the design (`lp1`, `lp2`...): what members refer to. A library file leaves
-    /// it out: each design gives the profile its own.
+    /// Never reused in the design (`lp1`, `lp2`...): what members refer to. Empty in a library
+    /// entry, whose own id names it; the design gives its copy one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
     /// Unique ignoring case: `SHS 40x40x3`.
@@ -73,6 +73,10 @@ pub struct LibraryProfile {
     /// The length the stock comes in, a length expression.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_length: Option<Expr>,
+    /// Where this design's copy came from: the library entry, its revision then and the values
+    /// copied. None: made in this design.
+    #[serde(default, deserialize_with = "crate::library_origin::read", skip_serializing_if = "crate::library_origin::unsaved")]
+    pub origin: Option<crate::library_origin::LibraryOrigin>,
 }
 
 /// Where a library profile's section comes from.
@@ -225,6 +229,76 @@ impl LibraryProfile {
             check_drawn(regions)?;
         }
         Ok(())
+    }
+
+    /// Checks a profile as a library holds it, beyond [`Self::check`]: no design id or receipt of its
+    /// own, and every length a plain number, since a library has no parameters to refer to.
+    pub fn check_library_entry(&self) -> Result<()> {
+        self.check()?;
+        if !self.id.is_empty() || self.origin.is_some() {
+            return Err(invalid("a library's profile has no design id or library receipt; its entry id names it"));
+        }
+        if let Some(name) = self.references().first() {
+            return Err(invalid(format!("a library's profile can't use the design parameter `{name}`: give its sizes as numbers")));
+        }
+        // Its sizes are numbers, so what a member needs of it can be checked here too.
+        let none = std::collections::BTreeMap::new();
+        let size = |label: &str, e: &Expr, kind| crate::eval::val(&none, e, kind).map_err(|err| invalid(format!("profile `{label}`: {err}")));
+        if let Some(e) = &self.stock_length
+            && !(size("Stock length", e, crate::expr::Kind::Length)? > 0.0)
+        {
+            return Err(invalid("`stock_length` must be a positive length"));
+        }
+        let resolved = self.resolve(size)?;
+        self.check_member_section(&resolved)
+    }
+
+    /// Checks that a member can be made from this profile, worked out as `resolved`: its section is
+    /// one piece, and its default point is one it has.
+    pub fn check_member_section(&self, resolved: &ResolvedProfile) -> Result<()> {
+        let pieces = resolved.regions.len();
+        if pieces != 1 {
+            return Err(invalid(format!("the section is {pieces} separate pieces: a member's section is one piece")));
+        }
+        if let Some(name) = &self.default_point {
+            find_point(&resolved.points, name).map_err(|err| invalid(format!("`default_point`: {err}")))?;
+        }
+        Ok(())
+    }
+
+    /// This profile with each expression replaced by what `map` makes of it (given its kind).
+    pub fn map_exprs(&self, mut map: impl FnMut(&Expr, crate::expr::Kind) -> Result<Expr>) -> Result<Self> {
+        let mut out = self.clone();
+        if let LibrarySection::BuiltIn { profile } = &mut out.section {
+            for (name, e) in &mut profile.dims {
+                *e = map(e, frame::dimension_kind(name))?;
+            }
+        }
+        if let Some(e) = &mut out.stock_length {
+            *e = map(e, crate::expr::Kind::Length)?;
+        }
+        Ok(out)
+    }
+
+    /// This profile as a library can hold it ([`Self::for_library`]), where there are no design
+    /// parameters and no design units: a size that reads a parameter becomes the number it is now
+    /// (`eval`, in millimetres or radians), and one that is only a number gets its unit written in.
+    pub fn with_numbers(&self, mut eval: impl FnMut(&Expr, crate::expr::Kind) -> Result<f64>) -> Result<Self> {
+        self.for_library().map_exprs(|e, kind| {
+            if !crate::expr::is_bare_number(e) && crate::expr::references(e).is_empty() {
+                return Ok(e.clone());
+            }
+            let v = eval(e, kind)?;
+            if !v.is_finite() {
+                return Err(invalid(format!("`{e}` is not a finite size")));
+            }
+            Ok(Expr::new(if kind == crate::expr::Kind::Angle { format!("{} deg", v.to_degrees()) } else { format!("{v} mm") }))
+        })
+    }
+
+    /// This profile as a library holds it: the design's id and receipt dropped.
+    pub fn for_library(&self) -> Self {
+        Self { id: String::new(), origin: None, ..self.clone() }
     }
 }
 
@@ -544,6 +618,19 @@ impl crate::Document {
     /// The library profile with id `id`.
     pub fn library_profile(&self, id: &str) -> Option<&LibraryProfile> {
         self.frame_profiles.iter().find(|p| p.id == id)
+    }
+
+    /// The built-in profile a member's section is made from, given directly or through the profile
+    /// library; none for a sketch, a drawn library section or a library profile that is gone.
+    pub fn built_in_profile<'a>(&'a self, profile: &'a frame::MemberProfile) -> Option<&'a ProfileSpec> {
+        match profile {
+            frame::MemberProfile::Library { profile } => Some(profile),
+            frame::MemberProfile::LibraryProfile { id } => match &self.library_profile(id)?.section {
+                LibrarySection::BuiltIn { profile } => Some(profile),
+                LibrarySection::Drawn { .. } => None,
+            },
+            frame::MemberProfile::Sketch { .. } | frame::MemberProfile::Custom { .. } => None,
+        }
     }
 
     /// The ids of the features whose members are made from library profile `id`.

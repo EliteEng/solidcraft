@@ -154,6 +154,11 @@ impl Sketch {
                     map_point(b);
                     a != b
                 }
+                WireConstraintKind::Symmetric { a, b, .. } => {
+                    map_point(a);
+                    map_point(b);
+                    true
+                }
                 // The middle of a piece, or of the line it was, goes with the piece, as its length does.
                 WireConstraintKind::Midpoint { line, .. } if in_run(line) => false,
                 WireConstraintKind::Midpoint { p, .. } => {
@@ -239,6 +244,12 @@ impl Sketch {
                 },
                 WireConstraintKind::Tangent { .. } => true,
             };
+            // Both points held symmetric are one now, which its own mirror image keeps on the plane.
+            if let WireConstraintKind::Symmetric { a, b, plane } = &kind
+                && a == b
+            {
+                kind = WireConstraintKind::OnPlane { p: a.clone(), plane: plane.clone() };
+            }
             kinds.push((c.id.clone(), keep.then_some(kind)));
         }
         // The joints something still names stay as 3D points on the merged line.

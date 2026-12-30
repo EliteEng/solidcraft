@@ -99,7 +99,7 @@ fn invalid(msg: impl Into<String>) -> DocError {
     DocError::Invalid(msg.into())
 }
 
-/// The built-in profile member `name` is made of; a sketch or a drawn library profile has none.
+/// The built-in profile member `name` is made of; a sketch, a file's section or a drawn library profile has none.
 fn builtin_profile(doc: &Document, vals: &std::collections::BTreeMap<String, crate::expr::Value>, f: &crate::Feature) -> Result<Option<Profile>> {
     let FeatureKind::FrameMember { profile, .. } = &f.kind else { return Ok(None) };
     let spec = match profile {
@@ -108,7 +108,7 @@ fn builtin_profile(doc: &Document, vals: &std::collections::BTreeMap<String, cra
             Some(LibrarySection::BuiltIn { profile }) => profile,
             _ => return Ok(None),
         },
-        MemberProfile::Sketch { .. } => return Ok(None),
+        MemberProfile::Sketch { .. } | MemberProfile::Custom { .. } => return Ok(None),
     };
     let p = spec.resolve(|name, e, kind| super::val(vals, e, kind).map_err(|err| invalid(format!("profile `{name}`: {err}"))))?;
     Ok(Some(p.filled()))
