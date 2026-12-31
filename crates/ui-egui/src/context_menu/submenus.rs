@@ -52,7 +52,7 @@ const INSPECT: Blocks = &[
 
 const FIND: Blocks = &[&["ui.findBrowser", "ui.findTimeline"]];
 
-const EXPORT: Blocks = &[&["ui.export", "ui.saveMesh", "ui.sendToSlicer", "ui.exportFaceDxf"]];
+const EXPORT: Blocks = &[&["ui.export", "ui.saveMesh", "ui.sendToSlicer", "ui.exportFaceDxf", "ui.exportMemberStep", "ui.exportMemberDxf"]];
 
 /// Take the rows `blocks` names out of `rows`, in the blocks' order.
 fn take(rows: &mut Vec<Item>, blocks: Blocks) -> Vec<Item> {

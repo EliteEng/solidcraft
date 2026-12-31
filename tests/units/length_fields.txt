@@ -840,6 +840,7 @@ frame.end_plate .plate<PlateParams>.x1 LengthExpr
 frame.end_plate .plate<PlateParams>.y0 LengthExpr
 frame.end_plate .plate<PlateParams>.y1 LengthExpr
 frame.end_plate .slot LengthExpr
+frame.export_member_dxf .top Point3
 frame.gusset .clip LengthExpr
 frame.gusset .leg1 LengthExpr
 frame.gusset .leg2 LengthExpr

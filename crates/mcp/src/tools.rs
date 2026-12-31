@@ -3759,6 +3759,8 @@ pub(crate) fn dry_run_refusal(id: &str, params: Option<&Value>) -> Option<String
             | "drawing.save_file"
             | "drawing.template.save"
             | "frame.export_cope_dxf"
+            | "frame.export_member_dxf"
+            | "frame.export_member_step"
             | "library.export"
             | "library.entry.favorite"
             | "library.places.add"

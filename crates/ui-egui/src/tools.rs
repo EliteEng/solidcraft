@@ -113,6 +113,18 @@ pub const REGISTRATIONS: &[solidcraft_ui_intent::form::registration::Definition]
     },
     || {
         Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "frame.export_member_dxf",
+            reason: "writes a file: takes the member as a parameter, from its right-click menu",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
+            command: "frame.export_member_step",
+            reason: "writes a file: takes the member as a parameter, from its right-click menu",
+        })
+    },
+    || {
+        Ok(solidcraft_ui_intent::form::registration::Registration::NonInteractive {
             command: "route.guide",
             reason: "takes the cable, the edge and the radius as parameters",
         })

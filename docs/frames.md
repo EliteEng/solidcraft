@@ -43,6 +43,31 @@ sketch; 3D sketch lines (`sketch.line3d`) are refused with `unknown curve`.
 Members are ordinary bodies: mirror, pattern, move, drill and combine them with the usual
 commands. Where members meet they overlap unless you choose a corner type (see Corners) or use Trim/Extend.
 
+## One member for a tube laser or a beam line
+
+Right-click a straight frame member in the canvas or the Browser and choose **Export → Export Member as
+STEP…** or **Export Member as DXF…**. Neither changes the design.
+
+- **STEP** (`frame.export_member_step`) holds the member alone, lying along X from zero with its
+  section about the X axis, whichever way it stands in the frame. The reply's `length` is how long
+  it is along X, a mitre's long point included.
+- **DXF** (`frame.export_member_dxf`) shows its four sides at 1:1 in millimetres: top, front, bottom
+  and back, one below the other, each the one above it rolled a quarter turn. The length runs along
+  X from zero in all of them, so cuts and holes line up. The top view looks at the flat side you
+  right-click (`top`), else at the side the section's y points out of. Edges are lines, arcs and
+  circles; another curve, such as the ellipse a mitre cuts in a round tube, is written as arcs
+  within 0.001 mm. The lines where a flat side runs into a rounded corner are left out, and
+  `hidden: true` adds the hidden edges, dashed on their own layer.
+
+```json
+{"command":"frame.export_member_step","params":{"body":"Rail","path":"rail.step"}}
+{"command":"frame.export_member_dxf","params":{"body":"Rail","top":[300,0,20],"path":"rail.dxf"}}
+```
+
+A bent member, one moved or turned after its Frame Member made it, and one with another part joined
+on are refused, since their section no longer lies on the member's line. A copy or a mirror image of
+a member is not a Frame Member's own body and is not offered the exports.
+
 ## Round-tube cope templates
 
 `frame.cope` cuts a round-tube member to the **outside** of one or more straight mating round

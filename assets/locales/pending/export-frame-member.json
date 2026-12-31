@@ -1,0 +1,50 @@
+{
+  "en": {
+    "cmd.frame_export_member_dxf": "Export Member as DXF",
+    "cmd.frame_export_member_step": "Export Member as STEP",
+    "ui.exportMemberDxf": "Export Member as DXF…",
+    "ui.exportMemberStep": "Export Member as STEP…"
+  },
+  "ar": {
+    "cmd.frame_export_member_dxf": "تصدير العضو بصيغة DXF",
+    "cmd.frame_export_member_step": "تصدير العضو بصيغة STEP",
+    "ui.exportMemberDxf": "تصدير العضو بصيغة DXF…",
+    "ui.exportMemberStep": "تصدير العضو بصيغة STEP…"
+  },
+  "de": {
+    "cmd.frame_export_member_dxf": "Profil als DXF exportieren",
+    "cmd.frame_export_member_step": "Profil als STEP exportieren",
+    "ui.exportMemberDxf": "Profil als DXF exportieren…",
+    "ui.exportMemberStep": "Profil als STEP exportieren…"
+  },
+  "he": {
+    "cmd.frame_export_member_dxf": "ייצוא איבר כ־DXF",
+    "cmd.frame_export_member_step": "ייצוא איבר כ־STEP",
+    "ui.exportMemberDxf": "ייצוא איבר כ־DXF…",
+    "ui.exportMemberStep": "ייצוא איבר כ־STEP…"
+  },
+  "ja": {
+    "cmd.frame_export_member_dxf": "部材を DXF としてエクスポート",
+    "cmd.frame_export_member_step": "部材を STEP としてエクスポート",
+    "ui.exportMemberDxf": "部材を DXF としてエクスポート…",
+    "ui.exportMemberStep": "部材を STEP としてエクスポート…"
+  },
+  "ko": {
+    "cmd.frame_export_member_dxf": "부재를 DXF로 내보내기",
+    "cmd.frame_export_member_step": "부재를 STEP으로 내보내기",
+    "ui.exportMemberDxf": "부재를 DXF로 내보내기…",
+    "ui.exportMemberStep": "부재를 STEP으로 내보내기…"
+  },
+  "vi": {
+    "cmd.frame_export_member_dxf": "Xuất thanh dưới dạng DXF",
+    "cmd.frame_export_member_step": "Xuất thanh dưới dạng STEP",
+    "ui.exportMemberDxf": "Xuất thanh dưới dạng DXF…",
+    "ui.exportMemberStep": "Xuất thanh dưới dạng STEP…"
+  },
+  "zh": {
+    "cmd.frame_export_member_dxf": "将构件导出为 DXF",
+    "cmd.frame_export_member_step": "将构件导出为 STEP",
+    "ui.exportMemberDxf": "将构件导出为 DXF…",
+    "ui.exportMemberStep": "将构件导出为 STEP…"
+  }
+}

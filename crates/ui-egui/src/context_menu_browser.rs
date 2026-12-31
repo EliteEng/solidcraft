@@ -412,6 +412,21 @@ pub(crate) fn run(app: &mut SolveApp, item: &Item, p: &Value, bodies: &[String],
             let name = p["body"].as_str().unwrap_or_default();
             app.pick_save_command(&format!("{name}.dxf"), &["dxf"], "file.export_face_dxf", json!({"body": name, "point": p["point"]}));
         }
+        "ui.exportMemberStep" | "ui.exportMemberDxf" => {
+            let body = p["body"].as_str().unwrap_or_default();
+            let name = crate::export_name::offered(app, Some(body), body);
+            if item.id == "ui.exportMemberStep" {
+                app.pick_save_command(&format!("{name}.step"), &["step", "stp"], "frame.export_member_step", json!({"body": body}));
+            } else {
+                let mut params = json!({"body": body});
+                // An end or a round right-clicked is no side to look at: the member's own section says.
+                let side = serde_json::from_value::<[f64; 3]>(p["point"].clone()).ok().map(cad_values::Vec3::from);
+                if side.is_some_and(|point| solidcraft_engine::cmd::frame_export::is_side(&app.session, body, point)) {
+                    params["top"] = p["point"].clone();
+                }
+                app.pick_save_command(&format!("{name}.dxf"), &["dxf"], "frame.export_member_dxf", params);
+            }
+        }
         "ui.exportSvg" => {
             if let Some(id) = id_of(p, "sketch") {
                 let name = app.session.doc.feature(id).map(|f| f.name.clone()).unwrap_or_default();

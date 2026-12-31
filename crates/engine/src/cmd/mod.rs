@@ -373,6 +373,7 @@ mod forms_prototype;
 pub mod frame;
 mod frame_end_cap;
 mod frame_end_plate;
+pub mod frame_export;
 mod frame_gusset;
 mod frame_joint_plate;
 pub mod frame_profile_file;
@@ -1124,6 +1125,7 @@ fn gather_command_specs() -> Vec<&'static CommandSpec> {
     v.extend(forms_prototype::COMMANDS.iter());
     v.extend(frame_end_cap::COMMANDS.iter());
     v.extend(frame_end_plate::COMMANDS.iter());
+    v.extend(frame_export::COMMANDS.iter());
     v.extend(frame_gusset::COMMANDS.iter());
     v.extend(frame_joint_plate::COMMANDS.iter());
     v.extend(frame_rotate_member::COMMANDS.iter());

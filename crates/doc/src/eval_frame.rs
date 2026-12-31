@@ -3026,6 +3026,15 @@ fn laid_sections(doc: &Document, vals: &BTreeMap<String, Value>, f: &Feature, st
     })
 }
 
+/// The section of the frame member whose body is called `body`: the plane square to its line at its start as cut (x × y along
+/// the line) and its profile there, in its component's coordinates as [`ModelState::bodies`] are.
+pub fn member_plane(doc: &Document, st: &ModelState, body: &str) -> Result<(Plane, Region2)> {
+    let record = st.frame_member(body).ok_or_else(|| DocError::Invalid(format!("`{body}` is not a frame member")))?;
+    let f = doc.feature(record.feature).ok_or_else(|| DocError::Invalid(format!("the Frame Member that made `{body}` no longer exists")))?;
+    let (plane, _, region, _) = member_section(doc, &doc.evaluation_values(), f, st, &record.line)?;
+    Ok((plane, region))
+}
+
 /// The point member `line` of `f` turns about, halfway along it: the centre of the profile's
 /// bounding box, which a Rotate step's turn leaves where it is ([`turned_at`]).
 pub(crate) fn member_pivot(doc: &Document, vals: &BTreeMap<String, Value>, f: &Feature, st: &ModelState, line: &str) -> Result<Vec3> {

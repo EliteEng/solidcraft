@@ -1891,6 +1891,9 @@ fn viewport_items(app: &SolveApp) -> Vec<Item> {
         {
             v.push(act("ui.exportFaceDxf", "Export Face as DXF…", "export").with(json!({ "body": body, "point": point })));
         }
+        if let [Sel::Face { body, point, .. }] = sel {
+            v.extend(member_exports(app, body, Some(json!(point))));
+        }
         v.push(Item::sep());
         v.push(act("ui.delete", "Delete", "delete").key("Del"));
         // A right-click on a tube selects a face: Remove Tube for the faces' members.
@@ -2111,6 +2114,18 @@ fn all_edgeless(app: &SolveApp, bodies: &[String]) -> bool {
     bodies.iter().all(|b| edgeless.contains(shown.get(b.as_str()).map_or(b.as_str(), |m| m.definition_name())))
 }
 
+/// The exports of a single frame member for the machine that cuts it: `point`, on the face
+/// right-clicked, is what its DXF's top view looks at.
+fn member_exports(app: &SolveApp, body: &str, point: Option<Value>) -> Vec<Item> {
+    if !solidcraft_engine::cmd::frame_export::is_member(&app.session, body) {
+        return Vec::new();
+    }
+    vec![
+        act("ui.exportMemberStep", "Export Member as STEP…", "export").with(json!({ "body": body })),
+        act("ui.exportMemberDxf", "Export Member as DXF…", "export").with(json!({ "body": body, "point": point })),
+    ]
+}
+
 fn body_items(app: &SolveApp, bodies: &[String], browser: bool) -> Vec<Item> {
     let names = json!(bodies);
     let all_hidden = bodies.iter().all(|b| app.session.visibility.hidden_bodies.contains(b));
@@ -2138,6 +2153,11 @@ fn body_items(app: &SolveApp, bodies: &[String], browser: bool) -> Vec<Item> {
         act("ui.saveMesh", "Save As Mesh", "export").with(json!({ "bodies": names })),
         act("ui.sendToSlicer", "Send to Slicer", "export").with(json!({ "bodies": names })).on(crate::dialogs_save_mesh::available(app)),
         act("ui.export", "Export…", "export").with(json!({ "bodies": names })),
+    ];
+    if let [body] = bodies {
+        v.extend(member_exports(app, body, None));
+    }
+    v.extend([
         Item::sep(),
         // The clipboard beside Delete, Remove and Rename, as in every menu.
         act("ui.cut", "Cut", "cut").key(&crate::ui_kit::chord_label("Ctrl+X")).on(crate::edit_clipboard::can_cut(app)),
@@ -2154,7 +2174,7 @@ fn body_items(app: &SolveApp, bodies: &[String], browser: bool) -> Vec<Item> {
         cmd(app, "body.edge_lines", if all_edgeless { "Show Edge Lines" } else { "Hide Edge Lines" })
             .with(json!({ "bodies": names, "show": all_edgeless })),
         isolate_bodies_item(app, bodies),
-    ];
+    ]);
     if let Some(at) = v.iter().position(|i| i.id == "component.from_bodies") {
         v.splice(at + 1..at + 1, open_body_design_items(app, bodies));
     }

@@ -493,6 +493,52 @@ fn face_menu_lists_only_what_acts_on_the_faces() {
     }
 }
 
+/// Export Member as STEP and as DXF are offered on a frame member alone, from its face and from its
+/// body, and the DXF's top view looks at the side right-clicked.
+#[test]
+fn a_frame_members_menu_exports_it_as_step_and_dxf() {
+    let mut h = crate::scenario::Harness::new();
+    let dir = h.dir.clone();
+    h.app.services.pick_save = Some(Box::new(move |name, _| Box::pin(std::future::ready(Some(dir.join(name).to_string_lossy().into_owned())))));
+    h.app.run("sketch.create", json!({"plane": "XY", "name": "Frame"})).unwrap();
+    h.app.run("sketch.line", json!({"points": [[0, 0], [600, 0]]})).unwrap();
+    h.app.run("sketch.finish", json!({})).unwrap();
+    let flat = json!({"kind": "rect_tube", "width": 80, "height": 40, "wall": 3});
+    h.app.run("frame.member", json!({"sketch": "Frame", "profile": flat, "body_name": "Rail"})).unwrap();
+    h.app.run("solid.box", json!({"length":40,"width":30,"height":20,"origin":[0,200,0],"body_name":"Plate"})).unwrap();
+    let (step, dxf) = ("Export Member as STEP…", "Export Member as DXF…");
+    let menu = |app: &mut SolveApp, item: serde_json::Value| {
+        app.run("select.set", json!({ "items": [item] })).unwrap();
+        context_menu::items(app, &Target::Viewport)
+    };
+    let plate = menu(&mut h.app, json!({"type": "body", "name": "Plate"}));
+    assert!(!plate.iter().any(|i| i.label == step || i.label == dxf), "offered on a plate");
+    let items = menu(&mut h.app, json!({"type": "body", "name": "Rail"}));
+    context_menu::run_item(&mut h.app, &find(&items, step), pos2(0.0, 0.0));
+    h.frames(3);
+    let text = std::fs::read_to_string(h.dir.join("Rail.step")).unwrap();
+    assert!(text.starts_with("ISO-10303-21"));
+    // How high the topmost view is: 80 mm seen from the wide side, 40 mm from the narrow one. An
+    // end has no such view, so the section's own is taken, as for the body.
+    let mut top_height = |item: serde_json::Value| {
+        let items = menu(&mut h.app, item);
+        context_menu::run_item(&mut h.app, &find(&items, dxf), pos2(0.0, 0.0));
+        h.frames(3);
+        let text = std::fs::read_to_string(h.dir.join("Rail.dxf")).unwrap();
+        let shapes = solidcraft_engine::io::read_dxf(&text).unwrap();
+        let ends = shapes.iter().filter_map(|e| match e {
+            solidcraft_engine::io::Geom2::Line(a, b) if (a.x - b.x).abs() < 1e-6 => Some((a.y.max(b.y), (a.y - b.y).abs())),
+            _ => None,
+        });
+        ends.max_by(|a, b| a.0.total_cmp(&b.0)).unwrap().1
+    };
+    let face = |point: [f64; 3]| json!({"type": "face", "body": "Rail", "point": point});
+    let sides = [top_height(face([300.0, 0.0, 20.0])), top_height(face([300.0, 40.0, 0.0]))];
+    assert!((sides[0] - sides[1]).abs() > 30.0, "{sides:?}");
+    let own = top_height(json!({"type": "body", "name": "Rail"}));
+    assert!((top_height(face([0.0, 38.5, 0.0])) - own).abs() < 1e-6);
+}
+
 /// #21776: Export Face as DXF offers the body's name, then writes the right-clicked face.
 #[test]
 fn export_face_as_dxf_writes_the_face_to_the_file_picked() {

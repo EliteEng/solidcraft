@@ -5059,6 +5059,8 @@ fn hostile_params_never_panic() {
                     | "file.export"
                     | "file.save_mesh"
                     | "file.export_face_dxf"
+                    | "frame.export_member_dxf"
+                    | "frame.export_member_step"
                     | "sketch.export_dxf"
                     | "sketch.export_svg"
             )
