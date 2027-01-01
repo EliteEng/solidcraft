@@ -16,7 +16,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  BUILD_SHA: 82ca1e7788e0d0d4bb3a336c91ee6b46c8f7ce9b
+  BUILD_SHA: 649efdb7afa31b647a7e50422865f33b34c66df1
 
 concurrency:
   group: fork-test-builds-${{ github.ref }}
