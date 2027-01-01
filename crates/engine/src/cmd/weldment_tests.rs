@@ -145,11 +145,48 @@ fn a_member_exports_as_a_dxf_of_its_top_front_and_bottom() {
             *m.entry(w[1].trim()).or_default() += 1;
             m
         });
-    assert!(kinds.contains_key("CIRCLE") || kinds.contains_key("ARC"), "the hole is drawn as a circle: {kinds:?}");
+    assert_eq!(kinds.get("CIRCLE"), Some(&2), "the hole is one circle in the top and one in the bottom view: {kinds:?}");
+    assert_eq!(out["uncertain"].as_u64().unwrap_or(0), 0, "no specks at the mitres' corners");
+    // By hand, each view's outline alone: the two long edges, and the two ends. A box corner's round adds no line, and
+    // no edge is drawn twice: a horizontal line is at a height only once.
+    let lines = dxf_lines(text);
+    let level: Vec<f64> = lines.iter().filter(|l| (l[1] - l[3]).abs() < 1e-6).map(|l| l[1]).collect();
+    for (i, y) in level.iter().enumerate() {
+        assert!(level[i + 1..].iter().all(|other| (other - y).abs() > 1e-3), "two lines at y = {y}: {lines:?}");
+    }
+    assert_eq!(level.len(), 6, "{lines:?}");
+    assert!(lines.iter().all(|l| (l[2] - l[0]).abs().max((l[3] - l[1]).abs()) > 1.0), "{lines:?}");
     assert!(!kinds.contains_key("ELLIPSE") && !kinds.contains_key("SPLINE"), "lines and arcs only: {kinds:?}");
     assert!(text.contains("TOP") && text.contains("FRONT") && text.contains("BOTTOM"));
     let e = s.execute("frame.export_member_dxf", &json!({"body": rail, "top": [250, 0, 20], "front": [250, 0, 20]})).unwrap_err().to_string();
     assert!(e.contains("square"), "{e}");
+}
+
+/// The DXF's LINE entities, each x0, y0, x1, y1.
+fn dxf_lines(text: &str) -> Vec<[f64; 4]> {
+    let rows: Vec<&str> = text.lines().map(str::trim).collect();
+    let mut out: Vec<[f64; 4]> = Vec::new();
+    let mut on = false;
+    for pair in rows.as_chunks::<2>().0 {
+        let at = match pair[0] {
+            "0" => {
+                on = pair[1] == "LINE";
+                if on {
+                    out.push([0.0; 4]);
+                }
+                continue;
+            }
+            "10" => 0,
+            "20" => 1,
+            "11" => 2,
+            "21" => 3,
+            _ => continue,
+        };
+        if on {
+            out.last_mut().unwrap()[at] = pair[1].parse().unwrap();
+        }
+    }
+    out
 }
 
 /// The NC1 file's blocks: each block's code and its data lines split into words.

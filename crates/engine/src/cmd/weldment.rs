@@ -6,6 +6,9 @@
 
 use solidcraft_geom::prelude::*;
 
+use cad_geom::loop_lines::join_stretches;
+use cad_geom::split_curve::{ArcPiece, JoinedArcs, joined_arcs};
+use cad_values::{Seg2, Vec2};
 use serde_json::Value;
 use solidcraft_doc::frame;
 use solidcraft_doc::{BodyName, FeatureKind, Position};
@@ -28,6 +31,10 @@ const WELD_CONTRACT: TypedContract<WeldParams> = TypedContract::new();
 const STEP_CONTRACT: TypedContract<ExportMemberStepParams> = TypedContract::new();
 const DXF_CONTRACT: TypedContract<ExportMemberDxfParams> = TypedContract::new();
 const NC1_CONTRACT: TypedContract<ExportMemberNc1Params> = TypedContract::new();
+/// A piece of an edge no larger than this (mm) is rounding where two edges meet on screen, not something to cut.
+const SPECK: f64 = 1e-4;
+/// How near two pieces must be to be one line or lie on one circle (mm).
+const JOIN: f64 = 1e-5;
 
 pub static COMMANDS: &[CommandSpec] = &[
     CommandSpec::new("frame.weld", "Weld", crate::checked!("frame.weld", weld))
@@ -184,14 +191,6 @@ fn face_normal(body: &solidcraft_doc::ModelBody, point: [f64; 3], cmd: &str, whi
     solidcraft_kernel::services::member_measure::unit_normal(pl.x, pl.y).ok_or_else(|| bad(cmd, format!("the `{which}` face has no direction")))
 }
 
-/// `s` moved by `v` on the sheet.
-fn moved(s: &cad_values::Seg2, v: cad_values::Vec2) -> cad_values::Seg2 {
-    match *s {
-        cad_values::Seg2::Arc { center, radius, start, sweep } => cad_values::Seg2::Arc { center: center + v, radius, start, sweep },
-        other => other.map_controls(|p| p + v),
-    }
-}
-
 fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
     use solidcraft_kernel::hlr::{Options, Placement, Visibility, hidden_lines, prepare, view as hlr_view};
     let cmd = "frame.export_member_dxf";
@@ -203,7 +202,8 @@ fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad(cmd, "the top and front faces must be square to each other"));
     }
     let record = crate::kernel::brep_record(&body.body)?;
-    let opts = Options::default();
+    // Where a flat side runs into a rounded corner there is nothing to cut.
+    let opts = Options { tangent_edges: false, ..Options::default() };
     let def = prepare(&record, &opts).map_err(|e| bad(cmd, e.to_string()))?;
     let identity = [cad_values::Vec3::new(1.0, 0.0, 0.0), cad_values::Vec3::new(0.0, 1.0, 0.0), cad_values::Vec3::new(0.0, 0.0, 1.0)];
     let placed = Placement { body: 0, rotation: identity, translation: cad_values::Vec3::ZERO };
@@ -221,14 +221,15 @@ fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
                 Visibility::Visible => "VISIBLE",
                 Visibility::Hidden if hidden => "HIDDEN",
                 Visibility::Hidden => continue,
-                Visibility::Uncertain => {
-                    uncertain += 1;
-                    "UNCERTAIN"
-                }
+                Visibility::Uncertain => "UNCERTAIN",
             };
+            let mut curves = piece.geometry.iter().filter(|g| g.bounds().diagonal() > SPECK).peekable();
+            if layer == "UNCERTAIN" && curves.peek().is_some() {
+                uncertain += 1;
+            }
             // Lines and arcs only, as lasers and beam lines read them: a circular arc comes back
             // as its exact arc, another curve as arcs within a thousandth of a millimetre.
-            for g in &piece.geometry {
+            for g in curves {
                 use solidcraft_geom::Seg2ArcFit as _;
                 match g.fit_arcs(1e-3) {
                     Some(arcs) => segs.extend(arcs.into_iter().map(|a| (layer, a))),
@@ -265,13 +266,10 @@ fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
     for k in [2usize, 1, 0] {
         let (Some((name, segs)), Some(b)) = (drawn.get(k), boxes.get(k)) else { continue };
         let v = cad_values::Vec2::new(-x0, y - b.1);
-        for (name, g) in segs {
-            let on = match *name {
-                "HIDDEN" => hidden_layer,
-                "UNCERTAIN" => uncertain_layer,
-                _ => visible,
-            };
-            file.push(on, shape_of(&moved(g, v)), None).map_err(|e| bad(cmd, e.to_string()))?;
+        for (layer, on) in [("VISIBLE", visible), ("HIDDEN", hidden_layer), ("UNCERTAIN", uncertain_layer)] {
+            for shape in shapes(segs.iter().filter(|(l, _)| *l == layer).map(|(_, g)| g), v) {
+                file.push(on, shape, None).map_err(|e| bad(cmd, e.to_string()))?;
+            }
         }
         let label = name.to_uppercase();
         let text = DxfShape::Text { at: cad_values::Vec2::new(-gap.min(60.0) - 10.0, y), height: 5.0, angle_deg: 0.0, text: label };
@@ -286,19 +284,47 @@ fn export_member_dxf(s: &mut Session, p: &Value) -> Result<Value> {
     serde_json::to_value(out).map_err(|e| bad(cmd, e.to_string()))
 }
 
-/// A drawn segment as a DXF entity: a line, an arc (counter-clockwise, in degrees) or a whole
-/// circle; any other curve (none reach here: they are fitted to arcs first) as a polyline within
-/// a thousandth of a millimetre.
-fn shape_of(g: &cad_values::Seg2) -> DxfShape {
-    match *g {
-        cad_values::Seg2::Line { a, b } => DxfShape::Line(a, b),
-        cad_values::Seg2::Arc { center, radius, start: _, sweep } if sweep.abs() >= std::f64::consts::TAU - 1e-9 => {
-            DxfShape::Circle { c: center, r: radius }
+/// `curves`, lines and arcs moved by `by`, with the pieces of one line or of one circle joined, as DXF entities: a
+/// hole comes as one circle however many pieces its edge is drawn in.
+fn shapes<'a>(curves: impl Iterator<Item = &'a Seg2>, by: Vec2) -> Vec<DxfShape> {
+    let (mut lines, mut arcs, mut others) = (Vec::new(), Vec::new(), Vec::new());
+    for curve in curves {
+        let (from, to) = (curve.start() + by, curve.end() + by);
+        match *curve {
+            Seg2::Arc { center, sweep, .. } => {
+                // Anticlockwise, as the join and the DXF take them.
+                let (from, to) = if sweep >= 0.0 { (from, to) } else { (to, from) };
+                arcs.push(ArcPiece { centre: center + by, from, to });
+            }
+            Seg2::Line { .. } => lines.push([from, to]),
+            // None reach here: every other curve is fitted to arcs first.
+            _ => others.push(DxfShape::Polyline { points: curve.polyline(1e-3).into_iter().map(|p| p + by).collect() }),
         }
-        cad_values::Seg2::Arc { center, radius, start, sweep } => {
-            let (from, to) = if sweep >= 0.0 { (start, start + sweep) } else { (start + sweep, start) };
-            DxfShape::Arc { c: center, r: radius, a0: from.to_degrees(), a1: to.to_degrees() }
-        }
-        _ => DxfShape::Polyline { points: g.polyline(1e-3) },
     }
+    let mut out: Vec<DxfShape> = join_stretches(lines, JOIN).into_iter().map(|[a, b]| DxfShape::Line(a, b)).collect();
+    out.append(&mut others);
+    while let Some(mut arc) = arcs.pop() {
+        let mut circle = None;
+        while circle.is_none() {
+            let next = arcs.iter().enumerate().find_map(|(i, other)| Some((i, joined_arcs(&[arc, *other])?)));
+            let Some((i, joined)) = next else { break };
+            arcs.swap_remove(i);
+            match joined {
+                JoinedArcs::Arc(longer) => arc = longer,
+                JoinedArcs::Circle { centre, radius } => circle = Some((centre, radius)),
+            }
+        }
+        out.push(match circle {
+            Some((c, r)) => {
+                // What is left of that circle lies on it.
+                arcs.retain(|other| other.centre.dist(c) > JOIN || (other.from.dist(c) - r).abs() > JOIN);
+                DxfShape::Circle { c, r }
+            }
+            None => {
+                let turn = |p: Vec2| (p - arc.centre).angle().to_degrees();
+                DxfShape::Arc { c: arc.centre, r: arc.from.dist(arc.centre), a0: turn(arc.from), a1: turn(arc.to) }
+            }
+        });
+    }
+    out
 }

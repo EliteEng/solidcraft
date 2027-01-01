@@ -756,7 +756,8 @@ Under Weldments › Inspect:
   top). The DXF holds three views, **Top**, **Front** and **Bottom** (looking up at the face
   opposite the top), stacked bottom to top with the length along X from x = 0, so each face's
   cuts and holes line up. They are drawn from the body's exact edges, hidden lines worked out
-  exactly, as lines and arcs only: circular arcs exact, any other curve as arcs within 0.001 mm.
+  exactly, as lines, arcs and circles only: a hole is one circle, circular arcs are exact, any other
+  curve comes as arcs within 0.001 mm. A rounded corner adds no line along the member.
   Layers: VISIBLE, HIDDEN (dashed, with **Hidden edges**), UNCERTAIN (pieces whose visibility
   couldn't be decided; normally empty) and LABELS (the view names, left of each view).
   `frame.export_member_dxf` `{body, top: [x,y,z], front: [x,y,z], hidden?, path?}`; it works on
